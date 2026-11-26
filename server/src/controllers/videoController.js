@@ -18,7 +18,7 @@ export async function listVideos(req, res, next) {
     }
     const sortBy = sort === 'popular' ? { viewCount: -1, publishedAt: -1 } : { publishedAt: -1 };
     const safePage = Math.max(1, Number(page) || 1);
-    const safeLimit = Math.min(24, Math.max(1, Number(limit) || 12));
+    const safeLimit = Math.min(48, Math.max(1, Number(limit) || 12));
     const [videos, total] = await Promise.all([
       Video.find(filter).populate(populateOwner).sort(sortBy).skip((safePage - 1) * safeLimit).limit(safeLimit),
       Video.countDocuments(filter)
@@ -92,6 +92,18 @@ export async function addComment(req, res, next) {
 export async function myVideos(req, res, next) {
   try {
     const videos = await Video.find({ owner: req.user._id }).sort({ createdAt: -1 });
+    res.json({ videos });
+  } catch (e) { next(e); }
+}
+
+export async function subscriptionVideos(req, res, next) {
+  try {
+    const ids = req.user.subscribedTo || [];
+    if (!ids.length) return res.json({ videos: [] });
+    const videos = await Video.find({ owner: { $in: ids }, status: 'ready' })
+      .populate(populateOwner)
+      .sort({ publishedAt: -1 })
+      .limit(48);
     res.json({ videos });
   } catch (e) { next(e); }
 }

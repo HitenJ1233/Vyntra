@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
 import { protect } from '../middleware/auth.js';
-import { listVideos, getVideo, uploadVideo, toggleLike, addView, listComments, addComment, myVideos } from '../controllers/videoController.js';
+import { listVideos, getVideo, uploadVideo, toggleLike, addView, listComments, addComment, myVideos, subscriptionVideos } from '../controllers/videoController.js';
 
 const router = Router();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -23,6 +23,7 @@ const upload = multer({ storage, limits: { fileSize: 500 * 1024 * 1024 }, fileFi
 } });
 router.get('/', listVideos);
 router.get('/mine', protect, myVideos);
+router.get('/subscriptions', protect, subscriptionVideos);
 router.post('/upload', protect, upload.single('video'), uploadVideo);
 router.get('/:id/comments', listComments);
 router.post('/:id/comments', protect, addComment);

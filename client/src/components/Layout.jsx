@@ -1,17 +1,303 @@
-import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { Compass, Clapperboard, House, Search, Upload, UserRound, LogOut, Menu, X } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
+import {
+  Clapperboard,
+  Compass,
+  Film,
+  Flame,
+  House,
+  LogOut,
+  Menu,
+  Search,
+  Tv,
+  Upload,
+  UserRound,
+  Users,
+  X
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import api from '../lib/api';
 
-export default function Layout({ children, search, setSearch, onSearch }) {
-  const { user, logout } = useAuth(); const navigate = useNavigate(); const [mobileOpen, setMobileOpen] = useState(false);
-  const leave = () => { logout(); navigate('/'); };
-  return <div className="app-shell">
-    <header className="topbar"><Link to="/" className="brand"><span className="brand-mark">v</span><span>vyntra<span className="brand-dot">.</span></span></Link>
-      <form className="searchbar" onSubmit={e => { e.preventDefault(); onSearch?.(); navigate('/'); }}><Search size={17}/><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search videos, creators, topics"/><kbd>↵</kbd></form>
-      <div className="top-actions"><Link to="/upload" className="upload-button"><Upload size={16}/><span>Upload</span></Link>{user ? <button className="avatar" title={user.name} onClick={() => navigate('/studio')}>{user.name?.charAt(0).toUpperCase()}</button> : <Link className="signin-button" to="/login">Sign in</Link>}<button className="mobile-menu" onClick={() => setMobileOpen(!mobileOpen)} aria-label="Toggle menu">{mobileOpen ? <X/> : <Menu/>}</button></div>
-    </header>
-    <aside className={`sidebar ${mobileOpen ? 'sidebar-open' : ''}`}><div className="side-label">DISCOVER</div><NavLink end to="/" onClick={() => setMobileOpen(false)}><House size={18}/>Home</NavLink><NavLink to="/?sort=popular" onClick={() => setMobileOpen(false)}><Compass size={18}/>Trending</NavLink><NavLink to="/studio" onClick={() => setMobileOpen(false)}><Clapperboard size={18}/>Creator studio</NavLink><div className="side-divider"/><div className="side-label">YOUR SPACE</div>{user ? <><NavLink to="/upload" onClick={() => setMobileOpen(false)}><Upload size={18}/>Upload video</NavLink><button className="side-button" onClick={leave}><LogOut size={18}/>Sign out</button></> : <NavLink to="/login" onClick={() => setMobileOpen(false)}><UserRound size={18}/>Sign in</NavLink>}<div className="sidebar-bottom"><div className="sidebar-note"><span className="live-dot"/> Your next favourite is out there.</div><small>© 2026 Vyntra Studio</small></div></aside>
-    <main className="main-content">{children}</main>
-  </div>;
+const sidebarCategories = ['Technology', 'Gaming', 'Music', 'Education', 'Travel', 'Lifestyle', 'Comedy'];
+
+export default function Layout({ children, search, setSearch }) {
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const [channels, setChannels] = useState([]);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 36);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  useEffect(() => {
+    setDrawerOpen(false);
+  }, [location.pathname, location.search]);
+
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const onKey = e => {
+      if (e.key === 'Escape') setDrawerOpen(false);
+    };
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = '';
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [drawerOpen]);
+
+  useEffect(() => {
+    if (!user) {
+      setChannels([]);
+      return;
+    }
+    let alive = true;
+    api.get('/auth/subscriptions')
+      .then(({ data }) => {
+        if (alive) setChannels(data.channels || []);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [user, user?.subscribedTo?.length]);
+
+  const leave = () => {
+    logout();
+    setDrawerOpen(false);
+    navigate('/');
+  };
+
+  const goAllVideos = () => {
+    setDrawerOpen(false);
+    if (location.pathname !== '/') {
+      navigate('/#all-videos');
+    } else {
+      document.getElementById('all-videos')?.scrollIntoView({ behavior: 'smooth' });
+    }
+  };
+
+  const selectCategory = cat => {
+    setDrawerOpen(false);
+    navigate(`/?category=${encodeURIComponent(cat)}#all-videos`);
+  };
+
+  const handleSearchSubmit = e => {
+    e.preventDefault();
+    if (location.pathname !== '/' && location.pathname !== '/trending') {
+      navigate('/');
+    }
+  };
+
+  const isAuthPage = location.pathname === '/login' || location.pathname === '/signup';
+
+  return (
+    <div className={`app-shell ${isAuthPage ? 'is-auth-page' : ''}`}>
+      <header className={`topbar ${scrolled ? 'topbar-scrolled' : ''}`}>
+        <div className="topbar-left">
+          <button
+            type="button"
+            className="menu-toggle"
+            onClick={() => setDrawerOpen(prev => !prev)}
+            aria-label="Open navigation sidebar"
+            aria-expanded={drawerOpen}
+          >
+            <Menu size={21} />
+          </button>
+          <Link to="/" className="brand">
+            <span className="brand-mark">V</span>
+            <span>
+              vyntra<span className="brand-dot">.</span>
+            </span>
+          </Link>
+          <nav className="top-nav-links" aria-label="Primary">
+            <NavLink end to="/">Home</NavLink>
+            <NavLink to="/trending">Trending</NavLink>
+            <NavLink to="/subscriptions">Subscriptions</NavLink>
+            <NavLink to="/studio">Uploads</NavLink>
+          </nav>
+        </div>
+
+        <form className="searchbar" onSubmit={handleSearchSubmit}>
+          <Search size={16} />
+          <input
+            value={search}
+            onChange={e => {
+              setSearch(e.target.value);
+              if (location.pathname !== '/' && location.pathname !== '/trending') {
+                navigate('/');
+              }
+            }}
+            placeholder="Search movies, videos, creators..."
+          />
+          {search && (
+            <button
+              type="button"
+              className="search-clear"
+              onClick={() => setSearch('')}
+              aria-label="Clear search"
+            >
+              <X size={14} />
+            </button>
+          )}
+        </form>
+
+        <div className="top-actions">
+          <Link to="/upload" className="upload-button">
+            <Upload size={16} />
+            <span>Upload</span>
+          </Link>
+          {user ? (
+            <button
+              className="avatar"
+              title={`${user.name} — Creator Studio`}
+              onClick={() => navigate('/studio')}
+            >
+              {user.name?.charAt(0).toUpperCase()}
+            </button>
+          ) : (
+            <Link className="signin-button" to="/login">
+              Sign in
+            </Link>
+          )}
+        </div>
+      </header>
+
+      <div
+        className={`sidebar-backdrop ${drawerOpen ? 'open' : ''}`}
+        onClick={() => setDrawerOpen(false)}
+        aria-hidden={!drawerOpen}
+      />
+
+      <aside className={`sidebar ${drawerOpen ? 'sidebar-open' : ''}`} aria-label="Slideable sidebar">
+        <div className="sidebar-header">
+          <Link to="/" className="brand" onClick={() => setDrawerOpen(false)}>
+            <span className="brand-mark">V</span>
+            <span>
+              vyntra<span className="brand-dot">.</span>
+            </span>
+          </Link>
+          <button
+            type="button"
+            className="sidebar-close"
+            onClick={() => setDrawerOpen(false)}
+            aria-label="Close sidebar"
+          >
+            <X size={19} />
+          </button>
+        </div>
+
+        <div className="sidebar-scroll">
+          <div className="side-label">DISCOVER</div>
+          <NavLink end to="/" onClick={() => setDrawerOpen(false)}>
+            <House size={18} />
+            <span>Home</span>
+          </NavLink>
+          <NavLink to="/trending" onClick={() => setDrawerOpen(false)}>
+            <Flame size={18} />
+            <span>Trending</span>
+          </NavLink>
+          <NavLink to="/subscriptions" onClick={() => setDrawerOpen(false)}>
+            <Tv size={18} />
+            <span>Subscriptions</span>
+          </NavLink>
+          <button type="button" className="side-button" onClick={goAllVideos}>
+            <Compass size={18} />
+            <span>All Videos</span>
+          </button>
+
+          <div className="side-divider" />
+          <div className="side-label">UPLOADS & STUDIO</div>
+          <NavLink to="/upload" onClick={() => setDrawerOpen(false)}>
+            <Upload size={18} />
+            <span>Upload Video</span>
+          </NavLink>
+          <NavLink to="/studio" onClick={() => setDrawerOpen(false)}>
+            <Clapperboard size={18} />
+            <span>My Uploads</span>
+          </NavLink>
+
+          <div className="side-divider" />
+          <div className="side-label">GENRES</div>
+          <div className="sidebar-genres">
+            {sidebarCategories.map(cat => (
+              <button
+                key={cat}
+                type="button"
+                className="genre-pill"
+                onClick={() => selectCategory(cat)}
+              >
+                <Film size={13} />
+                <span>{cat}</span>
+              </button>
+            ))}
+          </div>
+
+          {user && (
+            <>
+              <div className="side-divider" />
+              <div className="side-label">SUBSCRIBED CHANNELS</div>
+              {channels.length ? (
+                <div className="sidebar-channels">
+                  {channels.map(ch => (
+                    <Link
+                      key={ch._id}
+                      to="/subscriptions"
+                      className="channel-row"
+                      onClick={() => setDrawerOpen(false)}
+                    >
+                      <span className="channel-avatar">
+                        {ch.name?.charAt(0).toUpperCase() || 'C'}
+                      </span>
+                      <span className="channel-name">{ch.name}</span>
+                    </Link>
+                  ))}
+                </div>
+              ) : (
+                <Link
+                  to="/trending"
+                  className="sidebar-hint"
+                  onClick={() => setDrawerOpen(false)}
+                >
+                  <Users size={15} />
+                  <span>Browse trending creators to subscribe</span>
+                </Link>
+              )}
+            </>
+          )}
+        </div>
+
+        <div className="sidebar-bottom">
+          {user ? (
+            <>
+              <div className="sidebar-user">
+                <span className="avatar">{user.name?.charAt(0).toUpperCase()}</span>
+                <div>
+                  <b>{user.name}</b>
+                  <small>{user.email}</small>
+                </div>
+              </div>
+              <button type="button" className="side-button signout-btn" onClick={leave}>
+                <LogOut size={17} />
+                <span>Sign out</span>
+              </button>
+            </>
+          ) : (
+            <NavLink to="/login" className="sidebar-signin" onClick={() => setDrawerOpen(false)}>
+              <UserRound size={17} />
+              <span>Sign in to Vyntra</span>
+            </NavLink>
+          )}
+        </div>
+      </aside>
+
+      <main className="main-content">{children}</main>
+    </div>
+  );
 }

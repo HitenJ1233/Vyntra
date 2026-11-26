@@ -12,7 +12,15 @@ export function AuthProvider({ children }) {
     return () => window.removeEventListener('vyntra_session_expired', handleExpired);
   }, []);
   const acceptSession = data => { localStorage.setItem('vyntra_token', data.token); localStorage.setItem('vyntra_user', JSON.stringify(data.user)); setUser(data.user); };
+  const updateUser = patch => {
+    setUser(prev => {
+      if (!prev) return prev;
+      const next = { ...prev, ...patch };
+      localStorage.setItem('vyntra_user', JSON.stringify(next));
+      return next;
+    });
+  };
   const logout = () => { localStorage.removeItem('vyntra_token'); localStorage.removeItem('vyntra_user'); setUser(null); };
-  return <AuthContext.Provider value={{ user, authLoading, acceptSession, logout }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ user, authLoading, acceptSession, updateUser, logout }}>{children}</AuthContext.Provider>;
 }
 export const useAuth = () => useContext(AuthContext);

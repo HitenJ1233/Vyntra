@@ -1,17 +1,425 @@
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ArrowUpRight, Flame, Sparkles, SlidersHorizontal } from 'lucide-react';
-import api from '../lib/api';
-import VideoCard from '../components/VideoCard';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import {
+  ArrowUpRight,
+  Bell,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Flame,
+  Play,
+  SlidersHorizontal,
+  Sparkles,
+  Volume2,
+  VolumeX
+} from 'lucide-react';
+import api, { mediaUrl } from '../lib/api';
+import { useAuth } from '../context/AuthContext';
+import VideoCard, { formatDuration, formatViews, timeAgo } from '../components/VideoCard';
 
-const categories = ['All','Technology','Gaming','Music','Education','Lifestyle','Travel','Comedy','Other'];
-export default function Home({ search, sortFromUrl }) {
-  const [category, setCategory] = useState('All'); const [sort, setSort] = useState(sortFromUrl || 'latest'); const [videos, setVideos] = useState([]); const [loading, setLoading] = useState(true); const [error, setError] = useState('');
-  useEffect(() => { setSort(sortFromUrl || 'latest'); }, [sortFromUrl]);
-  useEffect(() => { let active = true; setLoading(true); setError(''); api.get('/videos', { params: { q: search || undefined, category, sort, limit: 24 } }).then(({ data }) => { if (active) setVideos(data.videos); }).catch(e => { if (active) setError(e.response?.data?.message || 'Could not load videos. Is the API running?'); }).finally(() => active && setLoading(false)); return () => { active = false; }; }, [search, category, sort]);
-  return <div className="page-wrap home-page"><section className="hero"><div className="hero-copy"><div className="eyebrow"><Sparkles size={14}/> A DIFFERENT KIND OF PLAY</div><h1>Find your next<br/><span>rabbit hole.</span></h1><p>Stories, skills, and ideas worth staying up for. Made by creators, found by you.</p><div className="hero-actions"><a href="#explore" className="primary-button">Explore videos <ArrowUpRight size={17}/></a><span className="hero-caption"><span className="live-dot"/> Fresh perspectives daily</span></div></div><div className="hero-visual"><div className="hero-visual-grid"/><div className="hero-disc disc-one"/><div className="hero-disc disc-two"/><div className="hero-play">▶</div><div className="hero-sticker sticker-top">LESS SCROLL<br/>MORE SOUL.</div><div className="hero-sticker sticker-bottom">YOUR NEXT OBSESSION ↗</div><div className="hero-number">01 / DISCOVER</div></div><div className="hero-bottom"><span>THE INTERNET, WITH INTENTION.</span><span>SCROLL TO EXPLORE ↓</span></div></section>
-    <section className="explore-section" id="explore"><div className="section-heading"><div><div className="eyebrow muted"><Flame size={14}/> THE GOOD STUFF</div><h2>{search ? `Results for “${search}”` : sort === 'popular' ? 'What’s catching fire' : 'Made to be watched'}</h2><p>Handpicked by curiosity. Discovered by you.</p></div><button className="sort-button" onClick={() => setSort(sort === 'latest' ? 'popular' : 'latest')}><SlidersHorizontal size={16}/>{sort === 'latest' ? 'Recently added' : 'Most viewed'}</button></div>
-      <div className="category-row">{categories.map(c => <button key={c} onClick={() => setCategory(c)} className={`category-chip ${category === c ? 'active' : ''}`}>{c}</button>)}</div>
-      {loading ? <div className="empty-state"><div className="loader"/><p>Finding something good…</p></div> : error ? <div className="empty-state"><div className="empty-icon">!</div><h3>Can’t connect just yet</h3><p>{error}</p><p className="muted-text">Start the backend and check your MongoDB connection.</p></div> : videos.length ? <div className="video-grid">{videos.map((v,i) => <VideoCard key={v._id} video={v} index={i}/>)}</div> : <div className="empty-state"><div className="empty-icon">↗</div><h3>{search ? 'No matches this time' : 'Your feed is wide open'}</h3><p>{search ? 'Try another search or category.' : 'Be the first to upload something worth watching.'}</p><a className="primary-button" href="/upload">Upload a video <ArrowUpRight size={16}/></a></div>}
-    </section><footer className="site-footer"><Link to="/" className="footer-brand">vyntra<span>.</span></Link><span>Made for the curious.</span><span>BUILT TO DISCOVER ↗</span></footer></div>;
+const categories = ['All', 'Technology', 'Gaming', 'Music', 'Education', 'Lifestyle', 'Travel', 'Comedy', 'Other'];
+
+export default function Home({ search, mode = 'home' }) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { user, updateUser } = useAuth();
+  const railRef = useRef(null);
+
+  const urlParams = new URLSearchParams(location.search);
+  const categoryFromUrl = urlParams.get('category');
+
+  const [category, setCategory] = useState(categoryFromUrl || 'All');
+  const [sort, setSort] = useState(mode === 'trending' ? 'popular' : 'latest');
+  const [videos, setVideos] = useState([]);
+  const [heroVideos, setHeroVideos] = useState([]);
+  const [heroIndex, setHeroIndex] = useState(0);
+  const [livePreview, setLivePreview] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [subBusy, setSubBusy] = useState(false);
+
+  useEffect(() => {
+    setSort(mode === 'trending' ? 'popular' : 'latest');
+  }, [mode]);
+
+  useEffect(() => {
+    if (categoryFromUrl && categories.includes(categoryFromUrl)) {
+      setCategory(categoryFromUrl);
+    }
+  }, [categoryFromUrl]);
+
+  useEffect(() => {
+    if (location.hash === '#all-videos') {
+      setTimeout(() => {
+        document.getElementById('all-videos')?.scrollIntoView({ behavior: 'smooth' });
+      }, 120);
+    }
+  }, [location.hash, location.search]);
+
+  useEffect(() => {
+    let active = true;
+    api.get('/videos', { params: { sort: 'popular', limit: 6 } })
+      .then(({ data }) => {
+        if (active && data.videos?.length) {
+          setHeroVideos(data.videos);
+          setHeroIndex(0);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError('');
+    api.get('/videos', {
+      params: {
+        q: search || undefined,
+        category,
+        sort: mode === 'trending' ? 'popular' : sort,
+        limit: 48
+      }
+    })
+      .then(({ data }) => {
+        if (active) setVideos(data.videos || []);
+      })
+      .catch(e => {
+        if (active) setError(e.response?.data?.message || 'Could not load videos. Is the API running?');
+      })
+      .finally(() => active && setLoading(false));
+    return () => {
+      active = false;
+    };
+  }, [search, category, sort, mode]);
+
+  useEffect(() => {
+    if (heroVideos.length <= 1 || livePreview) return;
+    const timer = setInterval(() => {
+      setHeroIndex(prev => (prev + 1) % heroVideos.length);
+    }, 8000);
+    return () => clearInterval(timer);
+  }, [heroVideos.length, livePreview]);
+
+  const featuredList = useMemo(() => {
+    if (heroVideos.length) return heroVideos;
+    return videos.slice(0, 5);
+  }, [heroVideos, videos]);
+
+  const featured = featuredList[heroIndex] || featuredList[0] || null;
+  const isHomeHeroVisible = mode === 'home' && !search.trim();
+
+  const isSubscribedToFeatured = Boolean(
+    user &&
+    featured?.owner?._id &&
+    user.subscribedTo?.some(id => String(id) === String(featured.owner._id))
+  );
+
+  const isOwnFeatured = Boolean(
+    user && featured?.owner?._id && String(user.id) === String(featured.owner._id)
+  );
+
+  const toggleFeaturedSubscribe = async () => {
+    if (!featured?.owner?._id) return;
+    if (!user) return navigate('/login');
+    setSubBusy(true);
+    try {
+      const { data } = await api.post(`/auth/subscribe/${featured.owner._id}`);
+      updateUser({ subscribedTo: data.subscribedTo });
+    } catch {
+      // keep existing UI state on failure
+    } finally {
+      setSubBusy(false);
+    }
+  };
+
+  const scrollRail = direction => {
+    if (!railRef.current) return;
+    const distance = Math.max(320, railRef.current.clientWidth * 0.75);
+    railRef.current.scrollBy({ left: direction * distance, behavior: 'smooth' });
+  };
+
+  const scrollToAllVideos = () => {
+    document.getElementById('all-videos')?.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  return (
+    <div className="home-page">
+      {isHomeHeroVisible && (
+        <section className="nm-hero">
+          <div className="nm-hero-media">
+            {featured ? (
+              livePreview && featured.videoUrl ? (
+                <video
+                  key={featured._id}
+                  src={mediaUrl(featured.videoUrl)}
+                  autoPlay
+                  muted
+                  loop
+                  playsInline
+                  className="nm-hero-bg"
+                />
+              ) : featured.thumbnailUrl ? (
+                <img
+                  key={featured._id}
+                  src={mediaUrl(featured.thumbnailUrl)}
+                  alt={featured.title}
+                  className="nm-hero-bg"
+                />
+              ) : featured.videoUrl ? (
+                <video
+                  key={featured._id}
+                  src={`${mediaUrl(featured.videoUrl)}#t=0.5`}
+                  preload="metadata"
+                  muted
+                  playsInline
+                  className="nm-hero-bg"
+                />
+              ) : (
+                <div className="nm-hero-fallback" />
+              )
+            ) : (
+              <div className="nm-hero-fallback" />
+            )}
+            <div className="nm-hero-vignette-left" />
+            <div className="nm-hero-vignette-bottom" />
+          </div>
+
+          <div className="nm-hero-content">
+            {featured ? (
+              <div className="nm-hero-copy">
+                <div className="nm-hero-badges">
+                  <span className="nm-badge-red">
+                    <Sparkles size={12} /> FEATURED STREAM
+                  </span>
+                  <span className="nm-badge-glass">{featured.category || 'Original'}</span>
+                  <span className="nm-meta-item">{formatDuration(featured.durationSec)}</span>
+                  <span className="nm-meta-item">{formatViews(featured.viewCount)} views</span>
+                </div>
+
+                <h1>{featured.title}</h1>
+                <p>
+                  {featured.description ||
+                    'Stream cinema-grade creator stories, deep dives, and originals directly on Vyntra.'}
+                </p>
+
+                <div className="nm-hero-creator">
+                  <span className="creator-avatar">
+                    {featured.owner?.name?.charAt(0).toUpperCase() || 'V'}
+                  </span>
+                  <span>
+                    By <strong>{featured.owner?.name || 'Vyntra Creator'}</strong> ·{' '}
+                    {timeAgo(featured.publishedAt || featured.createdAt)}
+                  </span>
+                </div>
+
+                <div className="nm-hero-actions">
+                  <Link to={`/watch/${featured._id}`} className="nm-btn-play">
+                    <Play size={18} fill="currentColor" />
+                    <span>Play Now</span>
+                  </Link>
+
+                  {!isOwnFeatured && featured.owner?._id && (
+                    <button
+                      type="button"
+                      className={`nm-btn-glass ${isSubscribedToFeatured ? 'subscribed' : ''}`}
+                      onClick={toggleFeaturedSubscribe}
+                      disabled={subBusy}
+                    >
+                      {isSubscribedToFeatured ? <Check size={17} /> : <Bell size={17} />}
+                      <span>{isSubscribedToFeatured ? 'Subscribed' : 'Subscribe'}</span>
+                    </button>
+                  )}
+
+                  {featured.videoUrl && (
+                    <button
+                      type="button"
+                      className="nm-btn-icon"
+                      onClick={() => setLivePreview(prev => !prev)}
+                      title={livePreview ? 'Show thumbnail backdrop' : 'Preview muted video'}
+                      aria-label="Toggle live video preview"
+                    >
+                      {livePreview ? <VolumeX size={18} /> : <Volume2 size={18} />}
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="nm-hero-copy">
+                <div className="nm-hero-badges">
+                  <span className="nm-badge-red">VYNTRA STREAM</span>
+                </div>
+                <h1>Cinema for curious minds.</h1>
+                <p>Upload your first video or seed the library to unlock the full-screen showcase.</p>
+                <div className="nm-hero-actions">
+                  <Link to="/upload" className="nm-btn-play">
+                    Upload Video <ArrowUpRight size={17} />
+                  </Link>
+                </div>
+              </div>
+            )}
+
+            {featuredList.length > 1 && (
+              <div className="nm-hero-switcher" aria-label="Featured spotlight">
+                <div className="nm-switcher-label">UP NEXT IN SPOTLIGHT</div>
+                <div className="nm-switcher-strip">
+                  {featuredList.slice(0, 4).map((item, idx) => (
+                    <button
+                      key={item._id}
+                      type="button"
+                      className={`nm-switcher-thumb ${idx === heroIndex ? 'active' : ''}`}
+                      onClick={() => {
+                        setHeroIndex(idx);
+                        setLivePreview(false);
+                      }}
+                      title={item.title}
+                    >
+                      {item.thumbnailUrl ? (
+                        <img src={mediaUrl(item.thumbnailUrl)} alt={item.title} />
+                      ) : (
+                        <span className="nm-switcher-fallback">{item.title.slice(0, 12)}</span>
+                      )}
+                      <span className="nm-switcher-title">{item.title}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <button type="button" className="nm-scroll-cue" onClick={scrollToAllVideos}>
+            <span>Scroll to explore all videos</span>
+            <ChevronDown size={18} />
+          </button>
+        </section>
+      )}
+
+      <div className={`page-wrap catalog-wrap ${!isHomeHeroVisible ? 'catalog-top-spaced' : ''}`}>
+        {isHomeHeroVisible && featuredList.length > 0 && category === 'All' && (
+          <section className="nm-rail-section">
+            <div className="nm-row-header">
+              <div className="nm-row-title">
+                <Flame size={19} className="accent-icon" />
+                <h2>Trending Now</h2>
+              </div>
+              <div className="nm-rail-controls">
+                <Link to="/trending" className="text-link">
+                  View all
+                </Link>
+                <button type="button" onClick={() => scrollRail(-1)} aria-label="Scroll left">
+                  <ChevronLeft size={18} />
+                </button>
+                <button type="button" onClick={() => scrollRail(1)} aria-label="Scroll right">
+                  <ChevronRight size={18} />
+                </button>
+              </div>
+            </div>
+            <div className="nm-rail" ref={railRef}>
+              {featuredList.map((video, idx) => (
+                <div className="nm-rail-item" key={video._id}>
+                  <VideoCard video={video} index={idx} rank={idx + 1} />
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        <section className="explore-section" id="all-videos">
+          <div className="section-heading">
+            <div>
+              <div className="eyebrow muted">
+                <Flame size={14} />
+                {mode === 'trending' ? 'MOST WATCHED' : search ? 'SEARCH RESULTS' : 'FULL CATALOG'}
+              </div>
+              <h2>
+                {search
+                  ? `Results for “${search}”`
+                  : mode === 'trending'
+                    ? 'Trending on Vyntra'
+                    : 'All Videos'}
+              </h2>
+              <p>
+                {mode === 'trending'
+                  ? 'Ranked by viewer engagement across every category.'
+                  : 'Browse every video uploaded by creators on Vyntra.'}
+              </p>
+            </div>
+
+            {mode !== 'trending' && (
+              <button
+                type="button"
+                className="sort-button"
+                onClick={() => setSort(sort === 'latest' ? 'popular' : 'latest')}
+              >
+                <SlidersHorizontal size={15} />
+                <span>{sort === 'latest' ? 'Latest First' : 'Most Viewed'}</span>
+              </button>
+            )}
+          </div>
+
+          <div className="category-row">
+            {categories.map(c => (
+              <button
+                key={c}
+                type="button"
+                onClick={() => setCategory(c)}
+                className={`category-chip ${category === c ? 'active' : ''}`}
+              >
+                {c}
+              </button>
+            ))}
+          </div>
+
+          {loading ? (
+            <div className="empty-state">
+              <div className="loader" />
+              <p>Loading catalog…</p>
+            </div>
+          ) : error ? (
+            <div className="empty-state">
+              <div className="empty-icon">!</div>
+              <h3>Can’t connect just yet</h3>
+              <p>{error}</p>
+              <p className="muted-text">Start the backend and check your MongoDB connection.</p>
+            </div>
+          ) : videos.length ? (
+            <div className="video-grid">
+              {videos.map((v, i) => (
+                <VideoCard
+                  key={v._id}
+                  video={v}
+                  index={i}
+                  rank={mode === 'trending' ? i + 1 : null}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="empty-state">
+              <div className="empty-icon">↗</div>
+              <h3>{search ? 'No matches found' : 'No videos in this category yet'}</h3>
+              <p>
+                {search
+                  ? 'Try another search query or switch categories.'
+                  : 'Be the first to upload a video here.'}
+              </p>
+              <Link className="primary-button" to="/upload">
+                Upload a video <ArrowUpRight size={16} />
+              </Link>
+            </div>
+          )}
+        </section>
+
+        <footer className="site-footer">
+          <Link to="/" className="footer-brand">
+            vyntra<span>.</span>
+          </Link>
+          <span>Full-screen streaming, built for creators.</span>
+          <span>VYNTRA STREAM ↗</span>
+        </footer>
+      </div>
+    </div>
+  );
 }
