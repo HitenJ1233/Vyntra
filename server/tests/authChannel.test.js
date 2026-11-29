@@ -5,8 +5,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
+import { OAuth2Client } from 'google-auth-library';
 
 import { createApp } from '../src/app.js';
+import { env } from '../src/config/env.js';
 import User from '../src/models/User.js';
 import Channel from '../src/models/Channel.js';
 import Subscription from '../src/models/Subscription.js';
@@ -91,6 +93,81 @@ test('register creates User + default Channel and /users/me reads/updates profil
   assert.equal(patchUser.data.user.name, 'Ishan Creator');
   assert.equal(patchUser.data.channel.name, 'Ishan Creator');
   assert.equal(patchUser.data.channel.avatarUrl, 'https://example.com/avatar.png');
+});
+
+test('Google auth requires a credential and password login rejects Google-only accounts', async () => {
+  const missingCredential = await apiFetch('/auth/google', {
+    method: 'POST',
+    body: {}
+  });
+  assert.equal(missingCredential.status, 400);
+  assert.equal(missingCredential.data.error.code, 'VALIDATION_ERROR');
+
+  await User.create({
+    name: 'Google User',
+    email: 'google@vyntra.io',
+    googleId: 'google-subject-1'
+  });
+  const passwordLogin = await apiFetch('/auth/login', {
+    method: 'POST',
+    body: { email: 'google@vyntra.io', password: 'password123' }
+  });
+  assert.equal(passwordLogin.status, 401);
+  assert.equal(passwordLogin.data.error.code, 'UNAUTHORIZED');
+});
+
+test('Google auth creates a Google-only account and links an existing account by verified email', async () => {
+  const existing = await apiFetch('/auth/register', {
+    method: 'POST',
+    body: { name: 'Existing User', email: 'existing@vyntra.io', password: 'password123' }
+  });
+  const claimsByCredential = new Map([
+    ['new-google-credential', {
+      sub: 'google-subject-new',
+      email: 'new-google@vyntra.io',
+      email_verified: true,
+      name: 'New Google User',
+      picture: 'https://example.com/google-avatar.png'
+    }],
+    ['link-google-credential', {
+      sub: 'google-subject-existing',
+      email: 'EXISTING@vyntra.io',
+      email_verified: true,
+      name: 'Google Name'
+    }]
+  ]);
+  const originalVerifyIdToken = OAuth2Client.prototype.verifyIdToken;
+  const originalGoogleClientId = env.GOOGLE_CLIENT_ID;
+  env.GOOGLE_CLIENT_ID = 'test-google-client-id';
+  OAuth2Client.prototype.verifyIdToken = async ({ idToken }) => ({
+    getPayload: () => claimsByCredential.get(idToken)
+  });
+
+  try {
+    const newAccount = await apiFetch('/auth/google', {
+      method: 'POST',
+      body: { credential: 'new-google-credential' }
+    });
+    assert.equal(newAccount.status, 200);
+    assert.equal(newAccount.data.user.email, 'new-google@vyntra.io');
+    assert.equal(newAccount.data.user.avatarUrl, 'https://example.com/google-avatar.png');
+    assert.ok(newAccount.data.user.channelId);
+    const createdUser = await User.findById(newAccount.data.user.id).select('+passwordHash');
+    assert.equal(createdUser.passwordHash, undefined);
+    assert.equal(createdUser.googleId, 'google-subject-new');
+
+    const linkedAccount = await apiFetch('/auth/google', {
+      method: 'POST',
+      body: { credential: 'link-google-credential' }
+    });
+    assert.equal(linkedAccount.status, 200);
+    assert.equal(linkedAccount.data.user.id, existing.data.user.id);
+    const linkedUser = await User.findById(existing.data.user.id);
+    assert.equal(linkedUser.googleId, 'google-subject-existing');
+  } finally {
+    OAuth2Client.prototype.verifyIdToken = originalVerifyIdToken;
+    env.GOOGLE_CLIENT_ID = originalGoogleClientId;
+  }
 });
 
 test('channel lookup works by channelId, ownerId, and @handle; PATCH enforces ownership and avatar upload validation', async () => {

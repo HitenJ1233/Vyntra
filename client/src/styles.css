@@ -1499,6 +1499,39 @@ button:disabled {
   margin-top: 4px;
 }
 
+.auth-google {
+  margin-top: 20px;
+  text-align: center;
+}
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+  color: #777a84;
+  font: 10px var(--mono);
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: #2e303a;
+}
+
+.google-button-slot {
+  display: flex;
+  justify-content: center;
+  min-height: 40px;
+}
+
+.auth-google > small {
+  color: #777a84;
+  font-size: 11px;
+}
+
 .form-error {
   background: #3a181e;
   border: 1px solid #782a36;

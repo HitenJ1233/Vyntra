@@ -1,5 +1,6 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
+import { OAuth2Client } from 'google-auth-library';
 import User from '../models/User.js';
 import Subscription from '../models/Subscription.js';
 import { env } from '../config/env.js';
@@ -12,8 +13,63 @@ import {
 } from '../services/channelService.js';
 import { serializeUser } from './userController.js';
 
+const googleClient = new OAuth2Client();
+
 function tokenFor(user) {
   return jwt.sign({ id: user._id }, env.JWT_SECRET, { expiresIn: '7d' });
+}
+
+export async function googleLogin(req, res, next) {
+  try {
+    const { credential } = req.body;
+    if (typeof credential !== 'string' || !credential.trim()) {
+      throw new AppError(400, 'VALIDATION_ERROR', 'A Google credential is required.');
+    }
+    if (!env.GOOGLE_CLIENT_ID) {
+      throw new AppError(503, 'SERVICE_UNAVAILABLE', 'Google sign-in is not configured.');
+    }
+
+    let payload;
+    try {
+      const ticket = await googleClient.verifyIdToken({
+        idToken: credential,
+        audience: env.GOOGLE_CLIENT_ID
+      });
+      payload = ticket.getPayload();
+    } catch {
+      throw new AppError(401, 'UNAUTHORIZED', 'Could not verify your Google account. Please try again.');
+    }
+
+    if (!payload?.sub || !payload.email || payload.email_verified !== true) {
+      throw new AppError(401, 'UNAUTHORIZED', 'Google must provide a verified email address.');
+    }
+
+    const email = payload.email.toLowerCase().trim();
+    let user = await User.findOne({ googleId: payload.sub });
+    if (!user) {
+      user = await User.findOne({ email }).select('+passwordHash');
+      if (user?.googleId && user.googleId !== payload.sub) {
+        throw new AppError(409, 'CONFLICT', 'This email is already linked to another Google account.');
+      }
+      if (!user) {
+        user = new User({
+          name: (payload.name || email.split('@')[0]).trim().slice(0, 60),
+          email,
+          googleId: payload.sub,
+          avatarUrl: payload.picture || ''
+        });
+      } else {
+        user.googleId = payload.sub;
+        if (!user.avatarUrl && payload.picture) user.avatarUrl = payload.picture;
+      }
+    }
+
+    await user.save();
+    const channel = await ensureChannelForUser(user);
+    res.json({ token: tokenFor(user), user: serializeUser(user, channel) });
+  } catch (e) {
+    next(e);
+  }
 }
 
 export async function register(req, res, next) {
@@ -45,7 +101,7 @@ export async function login(req, res, next) {
   try {
     const { email, password } = req.body;
     const user = await User.findOne({ email: email?.toLowerCase().trim() }).select('+passwordHash');
-    if (!user || !(await bcrypt.compare(password || '', user.passwordHash))) {
+    if (!user || !user.passwordHash || !(await bcrypt.compare(password || '', user.passwordHash))) {
       throw new AppError(401, 'UNAUTHORIZED', 'Invalid email or password.');
     }
     const channel = await ensureChannelForUser(user);
