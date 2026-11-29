@@ -9,6 +9,7 @@ import {
   LogOut,
   Menu,
   Search,
+  Settings,
   Tv,
   Upload,
   UserRound,
@@ -16,7 +17,7 @@ import {
   X
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import api from '../lib/api';
+import api, { mediaUrl } from '../lib/api';
 
 const sidebarCategories = ['Technology', 'Gaming', 'Music', 'Education', 'Travel', 'Lifestyle', 'Comedy'];
 
@@ -154,10 +155,19 @@ export default function Layout({ children, search, setSearch }) {
           {user ? (
             <button
               className="avatar"
+              style={{ overflow: 'hidden', padding: 0 }}
               title={`${user.name} — Creator Studio`}
               onClick={() => navigate('/studio')}
             >
-              {user.name?.charAt(0).toUpperCase()}
+              {user.avatarUrl ? (
+                <img
+                  src={mediaUrl(user.avatarUrl)}
+                  alt={user.name}
+                  style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                />
+              ) : (
+                user.name?.charAt(0).toUpperCase()
+              )}
             </button>
           ) : (
             <Link className="signin-button" to="/login">
@@ -218,6 +228,21 @@ export default function Layout({ children, search, setSearch }) {
             <Clapperboard size={18} />
             <span>My Uploads</span>
           </NavLink>
+          {user && (
+            <>
+              <NavLink
+                to={`/channel/${user.channelId || user.id}`}
+                onClick={() => setDrawerOpen(false)}
+              >
+                <UserRound size={18} />
+                <span>Your Channel</span>
+              </NavLink>
+              <NavLink to="/settings" onClick={() => setDrawerOpen(false)}>
+                <Settings size={18} />
+                <span>Channel Settings</span>
+              </NavLink>
+            </>
+          )}
 
           <div className="side-divider" />
           <div className="side-label">GENRES</div>
@@ -243,13 +268,21 @@ export default function Layout({ children, search, setSearch }) {
                 <div className="sidebar-channels">
                   {channels.map(ch => (
                     <Link
-                      key={ch._id}
-                      to="/subscriptions"
+                      key={ch.channelId || ch._id}
+                      to={`/channel/${ch.channelId || ch._id}`}
                       className="channel-row"
                       onClick={() => setDrawerOpen(false)}
                     >
-                      <span className="channel-avatar">
-                        {ch.name?.charAt(0).toUpperCase() || 'C'}
+                      <span className="channel-avatar" style={{ overflow: 'hidden' }}>
+                        {ch.avatarUrl ? (
+                          <img
+                            src={mediaUrl(ch.avatarUrl)}
+                            alt={ch.name}
+                            style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                          />
+                        ) : (
+                          ch.name?.charAt(0).toUpperCase() || 'C'
+                        )}
                       </span>
                       <span className="channel-name">{ch.name}</span>
                     </Link>
@@ -273,7 +306,17 @@ export default function Layout({ children, search, setSearch }) {
           {user ? (
             <>
               <div className="sidebar-user">
-                <span className="avatar">{user.name?.charAt(0).toUpperCase()}</span>
+                <span className="avatar" style={{ overflow: 'hidden', padding: 0 }}>
+                  {user.avatarUrl ? (
+                    <img
+                      src={mediaUrl(user.avatarUrl)}
+                      alt={user.name}
+                      style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                    />
+                  ) : (
+                    user.name?.charAt(0).toUpperCase()
+                  )}
+                </span>
                 <div>
                   <b>{user.name}</b>
                   <small>{user.email}</small>
