@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import Hls from 'hls.js';
 import { Link, useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Bell, Check, Heart, MessageCircle, Send, Share2, ThumbsUp } from 'lucide-react';
+import { ArrowLeft, Bell, Check, Heart, MessageCircle, Send, Share2, ThumbsUp, Settings2, MoreVertical } from 'lucide-react';
 import api, { mediaUrl } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { formatViews, timeAgo } from '../components/VideoCard';
@@ -17,6 +18,19 @@ export default function Watch() {
   const [likeCount, setLikeCount] = useState(0);
   const [subBusy, setSubBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  const playerRef = useRef(null);
+  const hlsRef = useRef(null);
+  const [qualityLevels, setQualityLevels] = useState([]);
+  const [quality, setQuality] = useState('auto');
+  const [isHlsSource, setIsHlsSource] = useState(false);
+  const [playbackSpeed, setPlaybackSpeed] = useState(1);
+  const [playerSettingsOpen, setPlayerSettingsOpen] = useState(false);
+
+  const changePlaybackSpeed = (value) => {
+    const speed = Number(value);
+    setPlaybackSpeed(speed);
+    if (playerRef.current) playerRef.current.playbackRate = speed;
+  };
 
   useEffect(() => {
     let alive = true;
@@ -34,6 +48,51 @@ export default function Watch() {
       alive = false;
     };
   }, [id, user?.id]);
+
+  useEffect(() => {
+    const element = playerRef.current;
+    if (!element || !video?.videoUrl) return;
+    const source = mediaUrl(video.videoUrl);
+    const isHls = source.endsWith('.m3u8');
+    setIsHlsSource(isHls);
+    setQuality('auto');
+    setPlaybackSpeed(1);
+    element.playbackRate = 1;
+    if (isHls) {
+      if (Hls.isSupported()) {
+        const hls = new Hls({ enableWorker: true, lowLatencyMode: false });
+        hlsRef.current = hls;
+        hls.on(Hls.Events.MANIFEST_PARSED, () => { setQualityLevels(hls.levels.map(level => ({ height: level.height, label: level.height ? `${level.height}p` : `${Math.round(level.bitrate / 1000)} kbps` }))); });
+        hls.loadSource(source);
+        hls.attachMedia(element);
+        return () => { hls.destroy(); hlsRef.current = null; setQualityLevels([]); setQuality('auto'); setIsHlsSource(false); };
+      }
+      if (element.canPlayType('application/vnd.apple.mpegurl')) {
+        element.src = source;
+        setQualityLevels([{ height: 360, label: '360p' }, { height: 480, label: '480p' }, { height: 720, label: '720p' }]);
+      }
+    } else {
+      element.src = source;
+    }
+  }, [video?.videoUrl]);
+
+  const changeQuality = (value) => {
+    setQuality(value);
+    if (hlsRef.current) {
+      if (value === 'auto') hlsRef.current.currentLevel = -1;
+      else { const levelIndex = hlsRef.current.levels.findIndex(level => Number(level.height) === Number(value)); if (levelIndex >= 0) hlsRef.current.currentLevel = levelIndex; }
+      return;
+    }
+    // Native HLS (Safari): load the selected rendition playlist directly.
+    if (!video?.videoUrl?.includes('/hls/')) return;
+    const element = playerRef.current;
+    const currentTime = element?.currentTime || 0;
+    const wasPlaying = element && !element.paused;
+    const master = mediaUrl(video.videoUrl);
+    const variant = value === 'auto' ? master : master.replace(/master\.m3u8(?:\?.*)?$/, `${value}p/index.m3u8`);
+    if (element) { element.src = variant; element.load(); element.addEventListener('loadedmetadata', () => { element.currentTime = currentTime; if (wasPlaying) element.play().catch(() => {}); }, { once: true }); }
+  };
+
 
   const like = async () => {
     if (!user) return navigate('/login');
@@ -120,13 +179,23 @@ export default function Watch() {
         <div className="watch-primary">
           <div className="player-shell">
             <video
+              ref={playerRef}
               key={video._id}
               controls
               playsInline
               preload="metadata"
               poster={mediaUrl(video.thumbnailUrl)}
-              src={mediaUrl(video.videoUrl)}
             />
+            <div className="player-settings-menu">
+              <button type="button" className="player-settings-trigger" aria-label="Playback settings" aria-expanded={playerSettingsOpen} onClick={() => setPlayerSettingsOpen(open => !open)}>
+                <MoreVertical size={20} />
+              </button>
+              {playerSettingsOpen && <div className="player-settings-popover" role="menu">
+                <div className="player-settings-heading"><Settings2 size={15}/> Playback settings</div>
+                <div className="player-setting-row"><label htmlFor="playback-speed">Speed</label><select id="playback-speed" value={playbackSpeed} onChange={e => changePlaybackSpeed(e.target.value)} aria-label="Playback speed"><option value={0.25}>0.25×</option><option value={0.5}>0.5×</option><option value={0.75}>0.75×</option><option value={1}>Normal</option><option value={1.25}>1.25×</option><option value={1.5}>1.5×</option><option value={1.75}>1.75×</option><option value={2}>2×</option></select></div>
+                {isHlsSource && qualityLevels.length > 0 && <div className="player-setting-row"><label htmlFor="video-quality">Quality</label><select id="video-quality" value={quality} onChange={e => changeQuality(e.target.value)}><option value="auto">Auto</option>{qualityLevels.map(level => <option key={level.height} value={level.height}>{level.label}</option>)}</select></div>}
+              </div>}
+            </div>
           </div>
           <div className="watch-category">
             {video.category} <span>·</span> {timeAgo(video.publishedAt || video.createdAt)}
@@ -225,7 +294,7 @@ export default function Watch() {
           </div>
           <div className="tech-note">
             <span className="live-dot" /> VYNTRA PLAYER{' '}
-            <small>Original-file playback is active. Adaptive HLS is part of the next pipeline milestone.</small>
+            <small>Uploads are transcoded into adaptive HLS renditions for streaming.</small>
           </div>
         </aside>
       </div>

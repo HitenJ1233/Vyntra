@@ -111,10 +111,8 @@ export default function Layout({ children, search, setSearch }) {
             <Menu size={21} />
           </button>
           <Link to="/" className="brand">
-            <span className="brand-mark">V</span>
-            <span>
-              vyntra<span className="brand-dot">.</span>
-            </span>
+            <span className="brand-mark"><span className="brand-v">V</span><span className="brand-play">▶</span></span>
+            <span className="brand-word">VYNTRA<span className="brand-dot">+</span></span>
           </Link>
           <nav className="top-nav-links" aria-label="Primary">
             <NavLink end to="/">Home</NavLink>
@@ -178,10 +176,8 @@ export default function Layout({ children, search, setSearch }) {
       <aside className={`sidebar ${drawerOpen ? 'sidebar-open' : ''}`} aria-label="Slideable sidebar">
         <div className="sidebar-header">
           <Link to="/" className="brand" onClick={() => setDrawerOpen(false)}>
-            <span className="brand-mark">V</span>
-            <span>
-              vyntra<span className="brand-dot">.</span>
-            </span>
+            <span className="brand-mark"><span className="brand-v">V</span><span className="brand-play">▶</span></span>
+            <span className="brand-word">VYNTRA<span className="brand-dot">+</span></span>
           </Link>
           <button
             type="button"

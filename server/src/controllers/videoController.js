@@ -1,5 +1,12 @@
 import Video from '../models/Video.js';
 import Comment from '../models/Comment.js';
+import path from 'node:path';
+import fs from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { enqueueTranscode } from '../services/transcoder.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const uploadsDir = path.resolve(__dirname, '../../uploads');
 
 const populateOwner = { path: 'owner', select: 'name avatarUrl' };
 
@@ -27,6 +34,14 @@ export async function listVideos(req, res, next) {
   } catch (e) { next(e); }
 }
 
+export async function getVideoStatus(req, res, next) {
+  try {
+    const video = await Video.findById(req.params.id).select('status processingError title thumbnailUrl videoUrl updatedAt');
+    if (!video) return res.status(404).json({ message: 'Video not found.' });
+    res.json({ status: video.status, video, error: video.processingError || '' });
+  } catch (e) { next(e); }
+}
+
 export async function getVideo(req, res, next) {
   try {
     const video = await Video.findById(req.params.id).populate(populateOwner);
@@ -43,11 +58,21 @@ export async function uploadVideo(req, res, next) {
     const video = await Video.create({
       owner: req.user._id, title: title.trim(), description, category,
       tags: String(tags).split(',').map(t => t.trim()).filter(Boolean).slice(0, 15),
-      videoUrl: `/uploads/${req.file.filename}`, originalName: req.file.originalname,
-      mimeType: req.file.mimetype, sizeBytes: req.file.size, status: 'ready'
+      videoUrl: `/uploads/${req.file.filename}`, originalFileUrl: `/uploads/${req.file.filename}`, originalName: req.file.originalname,
+      mimeType: req.file.mimetype, sizeBytes: req.file.size, status: 'processing'
     });
     await video.populate(populateOwner);
-    res.status(201).json({ message: 'Video published.', video });
+    res.status(202).json({ message: 'Upload received. Transcoding has started.', video });
+
+    // Process after responding so large uploads do not keep the request open.
+    enqueueTranscode({ videoId: video._id, originalPath: req.file.path, uploadsDir })
+      .then(({ hlsUrl, thumbnailUrl }) => Video.findByIdAndUpdate(video._id, {
+        videoUrl: hlsUrl, thumbnailUrl, status: 'ready', processingError: ''
+      }))
+      .catch(async error => {
+        console.error(`Transcoding failed for video ${video._id}:`, error.message);
+        await Video.findByIdAndUpdate(video._id, { status: 'failed', processingError: error.message.slice(0, 500) });
+      });
   } catch (e) { next(e); }
 }
 
@@ -93,6 +118,23 @@ export async function myVideos(req, res, next) {
   try {
     const videos = await Video.find({ owner: req.user._id }).sort({ createdAt: -1 });
     res.json({ videos });
+  } catch (e) { next(e); }
+}
+
+export async function deleteVideo(req, res, next) {
+  try {
+    const video = await Video.findById(req.params.id);
+    if (!video) return res.status(404).json({ message: 'Video not found.' });
+    if (String(video.owner) !== String(req.user._id)) return res.status(403).json({ message: 'You can only delete your own videos.' });
+
+    // Remove the original and generated HLS assets from local storage.
+    const localPathFromUrl = value => value?.startsWith('/uploads/') ? path.resolve(uploadsDir, value.slice('/uploads/'.length)) : null;
+    const original = localPathFromUrl(video.originalFileUrl || video.videoUrl);
+    if (original && original.startsWith(`${uploadsDir}${path.sep}`) && !original.includes(`${path.sep}hls${path.sep}`)) await fs.rm(original, { force: true }).catch(() => {});
+    await fs.rm(path.join(uploadsDir, 'hls', String(video._id)), { recursive: true, force: true }).catch(() => {});
+    await Comment.deleteMany({ video: video._id });
+    await video.deleteOne();
+    res.json({ message: 'Video deleted.' });
   } catch (e) { next(e); }
 }
 

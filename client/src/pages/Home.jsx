@@ -25,6 +25,7 @@ export default function Home({ search, mode = 'home' }) {
   const navigate = useNavigate();
   const { user, updateUser } = useAuth();
   const railRef = useRef(null);
+  const swipeStartX = useRef(null);
 
   const urlParams = new URLSearchParams(location.search);
   const categoryFromUrl = urlParams.get('category');
@@ -149,7 +150,7 @@ export default function Home({ search, mode = 'home' }) {
   return (
     <div className="home-page">
       {isHomeHeroVisible && (
-        <section className="nm-hero">
+        <section className="nm-hero" onTouchStart={e => { swipeStartX.current = e.touches[0].clientX; }} onTouchEnd={e => { if (swipeStartX.current == null || featuredList.length < 2) return; const delta = swipeStartX.current - e.changedTouches[0].clientX; if (Math.abs(delta) > 45) { setHeroIndex(current => (current + (delta > 0 ? 1 : -1) + featuredList.length) % featuredList.length); setLivePreview(false); } swipeStartX.current = null; }}>
           <div className="nm-hero-media">
             {featured ? (
               livePreview && featured.videoUrl ? (
@@ -264,28 +265,11 @@ export default function Home({ search, mode = 'home' }) {
 
             {featuredList.length > 1 && (
               <div className="nm-hero-switcher" aria-label="Featured spotlight">
-                <div className="nm-switcher-label">UP NEXT IN SPOTLIGHT</div>
-                <div className="nm-switcher-strip">
-                  {featuredList.slice(0, 4).map((item, idx) => (
-                    <button
-                      key={item._id}
-                      type="button"
-                      className={`nm-switcher-thumb ${idx === heroIndex ? 'active' : ''}`}
-                      onClick={() => {
-                        setHeroIndex(idx);
-                        setLivePreview(false);
-                      }}
-                      title={item.title}
-                    >
-                      {item.thumbnailUrl ? (
-                        <img src={mediaUrl(item.thumbnailUrl)} alt={item.title} />
-                      ) : (
-                        <span className="nm-switcher-fallback">{item.title.slice(0, 12)}</span>
-                      )}
-                      <span className="nm-switcher-title">{item.title}</span>
-                    </button>
-                  ))}
+                <div className="nm-switcher-label">UP NEXT IN SPOTLIGHT <span>{heroIndex + 1} / {featuredList.length}</span></div>
+                <div className="spotlight-dots" role="tablist" aria-label="Choose spotlight video">
+                  {featuredList.map((item, idx) => <button key={item._id} type="button" role="tab" aria-selected={idx === heroIndex} className={`spotlight-dot ${idx === heroIndex ? 'active' : ''}`} onClick={() => { setHeroIndex(idx); setLivePreview(false); }} title={`Show ${item.title}`}><span /></button>)}
                 </div>
+                <div className="spotlight-next-title">Next: <strong>{featuredList[(heroIndex + 1) % featuredList.length]?.title}</strong></div>
               </div>
             )}
           </div>

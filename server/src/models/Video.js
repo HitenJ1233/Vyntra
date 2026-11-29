@@ -7,11 +7,13 @@ const videoSchema = new mongoose.Schema({
   category: { type: String, default: 'Other', index: true },
   tags: [{ type: String, trim: true }],
   videoUrl: { type: String, required: true },
+  originalFileUrl: { type: String, default: '' },
   thumbnailUrl: { type: String, default: '' },
   originalName: { type: String, default: '' },
   mimeType: { type: String, default: '' },
   sizeBytes: { type: Number, default: 0 },
   status: { type: String, enum: ['uploaded', 'processing', 'ready', 'failed'], default: 'ready', index: true },
+  processingError: { type: String, default: '' },
   viewCount: { type: Number, default: 0 },
   likes: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
   publishedAt: { type: Date, default: Date.now, index: true }
