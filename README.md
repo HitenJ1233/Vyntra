@@ -29,7 +29,7 @@ Vyntra is a full-stack video discovery and creator platform. The current project
 | Frontend | React 18, Vite, React Router, Axios, Lucide, CSS |
 | API | Node.js, Express, REST, Multer |
 | Database | MongoDB, Mongoose; optional local `mongodb-memory-server` fallback |
-| Authentication | JWT, bcryptjs |
+| Authentication | JWT, bcryptjs, Google Identity Services |
 | Video pipeline | FFmpeg, HLS, hls.js |
 
 ## Requirements
@@ -63,7 +63,10 @@ PORT=5001
 MONGODB_URI=mongodb+srv://YOUR_USER:YOUR_PASSWORD@YOUR_CLUSTER.mongodb.net/vyntra
 JWT_SECRET=replace_this_with_a_long_random_secret
 CLIENT_URL=http://localhost:5173
+GOOGLE_CLIENT_ID=your-google-oauth-client-id
 ```
+
+For Google sign-in, create an OAuth 2.0 **Web application** client in Google Cloud Console and add `http://localhost:5173` as an authorized JavaScript origin. Put that client ID in both `server/.env` (`GOOGLE_CLIENT_ID`) and `client/.env` (`VITE_GOOGLE_CLIENT_ID`). With Docker Compose, set `GOOGLE_CLIENT_ID` in the root `.env` file before building. Restart the API and Vite after changing the environment files. The API verifies each Google ID token before creating or linking a Vyntra account; existing accounts with a matching verified email are linked.
 
 If you do not configure a usable MongoDB URI, the server attempts to start a local persistent MongoDB-memory instance. Its first startup may need to download a MongoDB binary. For the evaluation, Atlas is the more predictable option.
 

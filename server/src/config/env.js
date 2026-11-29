@@ -23,6 +23,7 @@ const rawSchema = z.object({
   MONGODB_URI: z.string().trim().optional().default(''),
   LOCAL_MONGO_PORT: z.coerce.number().int().min(1).max(65535).default(27017),
   JWT_SECRET: z.string().trim().optional().default(''),
+  GOOGLE_CLIENT_ID: z.string().trim().optional().default(''),
   REDIS_URL: z.string().trim().optional().default(''),
   AWS_REGION: z.string().trim().optional().default(''),
   AWS_S3_BUCKET: z.string().trim().optional().default(''),
