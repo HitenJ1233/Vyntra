@@ -17,8 +17,10 @@ import {
 import api, { mediaUrl } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import VideoCard, { formatDuration, formatViews, timeAgo } from '../components/VideoCard';
+import '../features/library/library.css';
 
 const categories = ['All', 'Technology', 'Gaming', 'Music', 'Education', 'Lifestyle', 'Travel', 'Comedy', 'Other'];
+const PAGE_LIMIT = 12;
 
 export default function Home({ search, mode = 'home' }) {
   const location = useLocation();
@@ -31,8 +33,10 @@ export default function Home({ search, mode = 'home' }) {
   const categoryFromUrl = urlParams.get('category');
 
   const [category, setCategory] = useState(categoryFromUrl || 'All');
-  const [sort, setSort] = useState(mode === 'trending' ? 'popular' : 'latest');
+  const [sort, setSort] = useState(mode === 'trending' ? 'trending' : 'latest');
   const [videos, setVideos] = useState([]);
+  const [nextCursor, setNextCursor] = useState(null);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [heroVideos, setHeroVideos] = useState([]);
   const [heroIndex, setHeroIndex] = useState(0);
   const [livePreview, setLivePreview] = useState(false);
@@ -41,7 +45,7 @@ export default function Home({ search, mode = 'home' }) {
   const [subBusy, setSubBusy] = useState(false);
 
   useEffect(() => {
-    setSort(mode === 'trending' ? 'popular' : 'latest');
+    setSort(mode === 'trending' ? 'trending' : 'latest');
   }, [mode]);
 
   useEffect(() => {
@@ -60,7 +64,8 @@ export default function Home({ search, mode = 'home' }) {
 
   useEffect(() => {
     let active = true;
-    api.get('/videos', { params: { sort: 'popular', limit: 6 } })
+    api
+      .get('/videos', { params: { sort: 'trending', limit: 6 } })
       .then(({ data }) => {
         if (active && data.videos?.length) {
           setHeroVideos(data.videos);
@@ -77,25 +82,53 @@ export default function Home({ search, mode = 'home' }) {
     let active = true;
     setLoading(true);
     setError('');
-    api.get('/videos', {
-      params: {
-        q: search || undefined,
-        category,
-        sort: mode === 'trending' ? 'popular' : sort,
-        limit: 48
-      }
-    })
+    setNextCursor(null);
+
+    api
+      .get('/videos', {
+        params: {
+          q: search || undefined,
+          category,
+          sort: mode === 'trending' ? 'trending' : sort,
+          limit: PAGE_LIMIT
+        }
+      })
       .then(({ data }) => {
-        if (active) setVideos(data.videos || []);
+        if (!active) return;
+        setVideos(data.videos || []);
+        setNextCursor(data.nextCursor || null);
       })
       .catch(e => {
         if (active) setError(e.response?.data?.message || 'Could not load videos. Is the API running?');
       })
       .finally(() => active && setLoading(false));
+
     return () => {
       active = false;
     };
   }, [search, category, sort, mode]);
+
+  const handleLoadMore = async () => {
+    if (!nextCursor || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const { data } = await api.get('/videos', {
+        params: {
+          q: search || undefined,
+          category,
+          sort: mode === 'trending' ? 'trending' : sort,
+          cursor: nextCursor,
+          limit: PAGE_LIMIT
+        }
+      });
+      setVideos(prev => [...prev, ...(data.videos || [])]);
+      setNextCursor(data.nextCursor || null);
+    } catch (e) {
+      setError(e.response?.data?.message || 'Could not load more videos.');
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   useEffect(() => {
     if (heroVideos.length <= 1 || livePreview) return;
@@ -115,8 +148,8 @@ export default function Home({ search, mode = 'home' }) {
 
   const isSubscribedToFeatured = Boolean(
     user &&
-    featured?.owner?._id &&
-    user.subscribedTo?.some(id => String(id) === String(featured.owner._id))
+      featured?.owner?._id &&
+      user.subscribedTo?.some(id => String(id) === String(featured.owner._id))
   );
 
   const isOwnFeatured = Boolean(
@@ -126,10 +159,15 @@ export default function Home({ search, mode = 'home' }) {
   const toggleFeaturedSubscribe = async () => {
     if (!featured?.owner?._id) return;
     if (!user) return navigate('/login');
+    const targetChannel = featured.owner.channelId || featured.owner._id;
     setSubBusy(true);
     try {
-      const { data } = await api.post(`/auth/subscribe/${featured.owner._id}`);
-      updateUser({ subscribedTo: data.subscribedTo });
+      const { data } = isSubscribedToFeatured
+        ? await api.delete(`/subscriptions/${encodeURIComponent(targetChannel)}`)
+        : await api.post(`/subscriptions/${encodeURIComponent(targetChannel)}`);
+      if (Array.isArray(data?.subscribedTo)) {
+        updateUser({ subscribedTo: data.subscribedTo });
+      }
     } catch {
       // keep existing UI state on failure
     } finally {
@@ -147,10 +185,29 @@ export default function Home({ search, mode = 'home' }) {
     document.getElementById('all-videos')?.scrollIntoView({ behavior: 'smooth' });
   };
 
+  const featuredChannelId = featured?.owner?.channelId || featured?.owner?._id;
+  const featuredChannelPath = featuredChannelId ? `/channel/${featuredChannelId}` : '/';
+
   return (
     <div className="home-page">
       {isHomeHeroVisible && (
-        <section className="nm-hero" onTouchStart={e => { swipeStartX.current = e.touches[0].clientX; }} onTouchEnd={e => { if (swipeStartX.current == null || featuredList.length < 2) return; const delta = swipeStartX.current - e.changedTouches[0].clientX; if (Math.abs(delta) > 45) { setHeroIndex(current => (current + (delta > 0 ? 1 : -1) + featuredList.length) % featuredList.length); setLivePreview(false); } swipeStartX.current = null; }}>
+        <section
+          className="nm-hero"
+          onTouchStart={e => {
+            swipeStartX.current = e.touches[0].clientX;
+          }}
+          onTouchEnd={e => {
+            if (swipeStartX.current == null || featuredList.length < 2) return;
+            const delta = swipeStartX.current - e.changedTouches[0].clientX;
+            if (Math.abs(delta) > 45) {
+              setHeroIndex(
+                current => (current + (delta > 0 ? 1 : -1) + featuredList.length) % featuredList.length
+              );
+              setLivePreview(false);
+            }
+            swipeStartX.current = null;
+          }}
+        >
           <div className="nm-hero-media">
             {featured ? (
               livePreview && featured.videoUrl ? (
@@ -207,15 +264,23 @@ export default function Home({ search, mode = 'home' }) {
                     'Stream cinema-grade creator stories, deep dives, and originals directly on Vyntra.'}
                 </p>
 
-                <div className="nm-hero-creator">
-                  <span className="creator-avatar">
-                    {featured.owner?.name?.charAt(0).toUpperCase() || 'V'}
+                <Link to={featuredChannelPath} className="nm-hero-creator">
+                  <span className="creator-avatar" style={{ overflow: 'hidden' }}>
+                    {featured.owner?.avatarUrl ? (
+                      <img
+                        src={mediaUrl(featured.owner.avatarUrl)}
+                        alt={featured.owner.name}
+                        style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                      />
+                    ) : (
+                      featured.owner?.name?.charAt(0).toUpperCase() || 'V'
+                    )}
                   </span>
                   <span>
                     By <strong>{featured.owner?.name || 'Vyntra Creator'}</strong> ·{' '}
                     {timeAgo(featured.publishedAt || featured.createdAt)}
                   </span>
-                </div>
+                </Link>
 
                 <div className="nm-hero-actions">
                   <Link to={`/watch/${featured._id}`} className="nm-btn-play">
@@ -265,11 +330,33 @@ export default function Home({ search, mode = 'home' }) {
 
             {featuredList.length > 1 && (
               <div className="nm-hero-switcher" aria-label="Featured spotlight">
-                <div className="nm-switcher-label">UP NEXT IN SPOTLIGHT <span>{heroIndex + 1} / {featuredList.length}</span></div>
-                <div className="spotlight-dots" role="tablist" aria-label="Choose spotlight video">
-                  {featuredList.map((item, idx) => <button key={item._id} type="button" role="tab" aria-selected={idx === heroIndex} className={`spotlight-dot ${idx === heroIndex ? 'active' : ''}`} onClick={() => { setHeroIndex(idx); setLivePreview(false); }} title={`Show ${item.title}`}><span /></button>)}
+                <div className="nm-switcher-label">
+                  UP NEXT IN SPOTLIGHT{' '}
+                  <span>
+                    {heroIndex + 1} / {featuredList.length}
+                  </span>
                 </div>
-                <div className="spotlight-next-title">Next: <strong>{featuredList[(heroIndex + 1) % featuredList.length]?.title}</strong></div>
+                <div className="spotlight-dots" role="tablist" aria-label="Choose spotlight video">
+                  {featuredList.map((item, idx) => (
+                    <button
+                      key={item._id}
+                      type="button"
+                      role="tab"
+                      aria-selected={idx === heroIndex}
+                      className={`spotlight-dot ${idx === heroIndex ? 'active' : ''}`}
+                      onClick={() => {
+                        setHeroIndex(idx);
+                        setLivePreview(false);
+                      }}
+                      title={`Show ${item.title}`}
+                    >
+                      <span />
+                    </button>
+                  ))}
+                </div>
+                <div className="spotlight-next-title">
+                  Next: <strong>{featuredList[(heroIndex + 1) % featuredList.length]?.title}</strong>
+                </div>
               </div>
             )}
           </div>
@@ -316,7 +403,7 @@ export default function Home({ search, mode = 'home' }) {
             <div>
               <div className="eyebrow muted">
                 <Flame size={14} />
-                {mode === 'trending' ? 'MOST WATCHED' : search ? 'SEARCH RESULTS' : 'FULL CATALOG'}
+                {mode === 'trending' ? 'RULE-BASED TRENDING' : search ? 'SEARCH RESULTS' : 'FULL CATALOG'}
               </div>
               <h2>
                 {search
@@ -327,7 +414,7 @@ export default function Home({ search, mode = 'home' }) {
               </h2>
               <p>
                 {mode === 'trending'
-                  ? 'Ranked by viewer engagement across every category.'
+                  ? 'Weighted by recent views, likes, and freshness.'
                   : 'Browse every video uploaded by creators on Vyntra.'}
               </p>
             </div>
@@ -370,16 +457,31 @@ export default function Home({ search, mode = 'home' }) {
               <p className="muted-text">Start the backend and check your MongoDB connection.</p>
             </div>
           ) : videos.length ? (
-            <div className="video-grid">
-              {videos.map((v, i) => (
-                <VideoCard
-                  key={v._id}
-                  video={v}
-                  index={i}
-                  rank={mode === 'trending' ? i + 1 : null}
-                />
-              ))}
-            </div>
+            <>
+              <div className="video-grid">
+                {videos.map((v, i) => (
+                  <VideoCard
+                    key={v._id}
+                    video={v}
+                    index={i}
+                    rank={mode === 'trending' ? i + 1 : null}
+                  />
+                ))}
+              </div>
+
+              {nextCursor && (
+                <div className="catalog-load-more">
+                  <button
+                    type="button"
+                    className="load-more-btn"
+                    onClick={handleLoadMore}
+                    disabled={loadingMore}
+                  >
+                    {loadingMore ? 'Loading more…' : 'Load more videos'}
+                  </button>
+                </div>
+              )}
+            </>
           ) : (
             <div className="empty-state">
               <div className="empty-icon">↗</div>
