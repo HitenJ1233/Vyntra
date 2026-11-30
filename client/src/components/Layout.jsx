@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import api, { mediaUrl } from '../lib/api';
+import BrandLogo from './BrandLogo';
 
 const sidebarCategories = ['Technology', 'Gaming', 'Music', 'Education', 'Travel', 'Lifestyle', 'Comedy'];
 
@@ -159,13 +160,7 @@ export default function Layout({ children, search, setSearch }) {
             <Menu size={19} />
           </button>
           <Link to="/" className="brand" translate="no">
-            <span className="brand-mark">
-              <span className="brand-v">V</span>
-              <span className="brand-play">▶</span>
-            </span>
-            <span className="brand-word">
-              VYNTRA<span className="brand-dot">+</span>
-            </span>
+            <BrandLogo size="md" />
           </Link>
         </div>
 
@@ -348,13 +343,7 @@ export default function Layout({ children, search, setSearch }) {
       <aside className={`sidebar ${drawerOpen ? 'sidebar-open' : ''}`} aria-label="Slideable sidebar">
         <div className="sidebar-header">
           <Link to="/" className="brand" onClick={() => setDrawerOpen(false)} translate="no">
-            <span className="brand-mark">
-              <span className="brand-v">V</span>
-              <span className="brand-play">▶</span>
-            </span>
-            <span className="brand-word">
-              VYNTRA<span className="brand-dot">+</span>
-            </span>
+            <BrandLogo size="md" />
           </Link>
           <button
             type="button"

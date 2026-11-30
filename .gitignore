@@ -6,6 +6,9 @@ dist
 .DS_Store
 server/uploads/*
 !server/uploads/.gitkeep
+!server/uploads/trailers/
+server/uploads/trailers/*
+!server/uploads/trailers/README.md
 server/.mongo-data
 .mongo-data
 REMAINING_WORK_ALLOCATION.md

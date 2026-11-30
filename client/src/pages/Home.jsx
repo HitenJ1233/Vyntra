@@ -18,6 +18,7 @@ import {
 import api, { mediaUrl } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import VideoCard, { formatDuration, formatViews, timeAgo } from '../components/VideoCard';
+import BrandLogo from '../components/BrandLogo';
 import '../features/library/library.css';
 
 const categories = ['All', 'Technology', 'Gaming', 'Music', 'Education', 'Lifestyle', 'Travel', 'Comedy', 'Other'];
@@ -519,7 +520,7 @@ export default function Home({ search, mode = 'home' }) {
 
         <footer className="site-footer">
           <Link to="/" className="footer-brand" translate="no">
-            vyntra<span>.</span>
+            <BrandLogo size="sm" />
           </Link>
           <span>Full-screen streaming, built for creators.</span>
           <span>VYNTRA STREAM ↗</span>

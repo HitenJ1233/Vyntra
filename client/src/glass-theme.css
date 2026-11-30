@@ -17,9 +17,9 @@ html {
   position: relative;
   min-height: 100vh;
   background:
-    radial-gradient(ellipse 85% 45% at 18% -8%, rgba(115, 87, 255, 0.16), transparent 62%),
-    radial-gradient(ellipse 65% 40% at 85% 6%, rgba(36, 213, 198, 0.1), transparent 58%),
-    radial-gradient(ellipse 60% 45% at 50% 105%, rgba(229, 9, 20, 0.08), transparent 60%),
+    radial-gradient(ellipse 85% 45% at 18% -8%, rgba(229, 9, 20, 0.14), transparent 62%),
+    radial-gradient(ellipse 65% 40% at 85% 6%, rgba(168, 12, 24, 0.08), transparent 58%),
+    radial-gradient(ellipse 60% 45% at 50% 105%, rgba(229, 9, 20, 0.06), transparent 60%),
     #07080c;
   overflow-x: clip;
 }
@@ -30,7 +30,7 @@ button:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
-  outline: 2px solid var(--accent-cyan);
+  outline: 2px solid #ff3b47;
   outline-offset: 2px;
 }
 
@@ -199,20 +199,26 @@ h3,
   align-items: center;
   gap: 6px;
   height: 34px;
-  padding: 0 12px;
+  padding: 0 13px;
   border-radius: 999px;
-  background: linear-gradient(135deg, rgba(115, 87, 255, 0.92), rgba(45, 198, 208, 0.86));
+  background: linear-gradient(135deg, #ff1919 0%, #cc0009 100%);
+  border: 1px solid rgba(255, 130, 130, 0.34);
   color: #fff;
   font-size: 12.5px;
   font-weight: 600;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
-  transition: transform 0.15s ease, filter 0.15s ease;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 6px 18px rgba(255, 0, 0, 0.32);
+  transition: transform 0.15s ease, filter 0.15s ease, box-shadow 0.15s ease;
   white-space: nowrap;
 }
 
 .glass-upload-pill:hover {
-  filter: brightness(1.1);
+  filter: brightness(1.08);
   transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.36),
+    0 8px 22px rgba(255, 0, 0, 0.44);
 }
 
 .glass-signin-pill {
@@ -353,7 +359,7 @@ h3,
 }
 
 .sidebar-scroll > a.active svg {
-  color: var(--accent-cyan);
+  color: #ff3b47;
 }
 
 .genre-pill {
@@ -499,8 +505,8 @@ h3,
 }
 
 .nm-btn-glass.subscribed {
-  border-color: rgba(36, 213, 198, 0.65);
-  background: rgba(36, 213, 198, 0.18);
+  border-color: rgba(255, 77, 88, 0.6);
+  background: rgba(229, 9, 20, 0.22);
 }
 
 .nm-hero-creator {
@@ -681,7 +687,7 @@ h3,
 
 .auth-promo {
   background:
-    radial-gradient(ellipse at 50% 70%, rgba(115, 87, 255, 0.22), transparent 52%),
+    radial-gradient(ellipse at 50% 70%, rgba(229, 9, 20, 0.22), transparent 52%),
     rgba(22, 25, 38, 0.5);
 }
 
