@@ -1,6 +1,7 @@
 import { env } from './config/env.js';
 import { connectDB, closeDB } from './config/db.js';
 import { connectRedis, closeRedis } from './config/redis.js';
+import { closeTranscodeQueue } from './services/transcodeQueue.js';
 import { createApp } from './app.js';
 
 const app = createApp();
@@ -12,7 +13,7 @@ Promise.all([connectDB(), connectRedis()])
     );
     const handleExit = async () => {
       server.close();
-      await Promise.all([closeDB(), closeRedis()]);
+      await Promise.all([closeDB(), closeRedis(), closeTranscodeQueue()]);
       process.exit(0);
     };
     process.on('SIGINT', handleExit);

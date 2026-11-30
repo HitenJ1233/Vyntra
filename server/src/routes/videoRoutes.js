@@ -5,7 +5,8 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
 import { protect } from '../middleware/auth.js';
-import { listVideos, getVideo, getVideoStatus, uploadVideo, toggleLike, addView, listComments, addComment, myVideos, subscriptionVideos, deleteVideo } from '../controllers/videoController.js';
+import { listVideos, getVideo, uploadVideo, toggleLike, addView, listComments, addComment, myVideos, subscriptionVideos, deleteVideo } from '../controllers/videoController.js';
+import { getVideoStatus, retryVideoTranscode } from '../controllers/uploadController.js';
 
 const router = Router();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -26,6 +27,7 @@ router.get('/mine', protect, myVideos);
 router.get('/subscriptions', protect, subscriptionVideos);
 router.post('/upload', protect, upload.single('video'), uploadVideo);
 router.get('/:id/status', getVideoStatus);
+router.post('/:id/retry', protect, retryVideoTranscode);
 router.get('/:id/comments', listComments);
 router.post('/:id/comments', protect, addComment);
 router.post('/:id/like', protect, toggleLike);

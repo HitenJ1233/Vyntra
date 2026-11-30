@@ -11,6 +11,8 @@ import userRoutes from './routes/userRoutes.js';
 import channelRoutes from './routes/channelRoutes.js';
 import subscriptionRoutes from './routes/subscriptionRoutes.js';
 import videoRoutes from './routes/videoRoutes.js';
+import uploadRoutes from './routes/uploadRoutes.js';
+import mediaRoutes from './routes/mediaRoutes.js';
 import { notFound, errorHandler } from './middleware/errors.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -55,6 +57,10 @@ export function createApp() {
   app.use('/api/users', userRoutes);
   app.use('/api/channels', channelRoutes);
   app.use('/api/subscriptions', subscriptionRoutes);
+
+  // Member B: R2 Multipart Uploads & Signed Media Delivery
+  app.use('/api/uploads', uploadRoutes);
+  app.use('/api/media', mediaRoutes);
 
   // Member B & C shared baseline video routes (future uploads/catalog/library/analytics mount here)
   app.use('/api/videos', videoRoutes);
