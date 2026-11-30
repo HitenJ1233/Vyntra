@@ -17,5 +17,9 @@ api.interceptors.response.use(
     return Promise.reject(err);
   }
 );
-export const mediaUrl = url => !url ? '' : url.startsWith('http') ? url : `${(import.meta.env.VITE_API_URL || 'http://localhost:5001/api').replace(/\/api$/, '')}${url}`;
+export const mediaUrl = url => {
+  if (!url) return '';
+  if (url.startsWith('http') || url.startsWith('/thumbnails/')) return url;
+  return `${(import.meta.env.VITE_API_URL || 'http://localhost:5001/api').replace(/\/api$/, '')}${url}`;
+};
 export default api;

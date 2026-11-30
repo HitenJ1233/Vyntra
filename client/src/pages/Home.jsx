@@ -4,13 +4,14 @@ import {
   ArrowUpRight,
   Bell,
   Check,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Flame,
+  Info,
+  Pause,
   Play,
   SlidersHorizontal,
-  Sparkles,
+  Star,
   Volume2,
   VolumeX
 } from 'lucide-react';
@@ -39,6 +40,7 @@ export default function Home({ search, mode = 'home' }) {
   const [loadingMore, setLoadingMore] = useState(false);
   const [heroVideos, setHeroVideos] = useState([]);
   const [heroIndex, setHeroIndex] = useState(0);
+  const [heroPaused, setHeroPaused] = useState(false);
   const [livePreview, setLivePreview] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -131,12 +133,15 @@ export default function Home({ search, mode = 'home' }) {
   };
 
   useEffect(() => {
-    if (heroVideos.length <= 1 || livePreview) return;
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (heroVideos.length <= 1 || livePreview || heroPaused || prefersReduced) return;
     const timer = setInterval(() => {
       setHeroIndex(prev => (prev + 1) % heroVideos.length);
-    }, 8000);
+    }, 7500);
     return () => clearInterval(timer);
-  }, [heroVideos.length, livePreview]);
+  }, [heroVideos.length, livePreview, heroPaused]);
 
   const featuredList = useMemo(() => {
     if (heroVideos.length) return heroVideos;
@@ -181,12 +186,11 @@ export default function Home({ search, mode = 'home' }) {
     railRef.current.scrollBy({ left: direction * distance, behavior: 'smooth' });
   };
 
-  const scrollToAllVideos = () => {
-    document.getElementById('all-videos')?.scrollIntoView({ behavior: 'smooth' });
-  };
-
   const featuredChannelId = featured?.owner?.channelId || featured?.owner?._id;
   const featuredChannelPath = featuredChannelId ? `/channel/${featuredChannelId}` : '/';
+  const featuredYear = featured?.publishedAt || featured?.createdAt
+    ? new Date(featured.publishedAt || featured.createdAt).getFullYear()
+    : new Date().getFullYear();
 
   return (
     <div className="home-page">
@@ -210,7 +214,7 @@ export default function Home({ search, mode = 'home' }) {
         >
           <div className="nm-hero-media">
             {featured ? (
-              livePreview && featured.videoUrl ? (
+              livePreview && featured.videoUrl && !featured.videoUrl.includes('.m3u8') ? (
                 <video
                   key={featured._id}
                   src={mediaUrl(featured.videoUrl)}
@@ -249,20 +253,70 @@ export default function Home({ search, mode = 'home' }) {
           <div className="nm-hero-content">
             {featured ? (
               <div className="nm-hero-copy">
-                <div className="nm-hero-badges">
-                  <span className="nm-badge-red">
-                    <Sparkles size={12} /> FEATURED STREAM
+                <div className="nm-hero-rank-row">
+                  <span className="hero-top-badge">
+                    <span>TOP</span>
+                    <strong>{heroIndex + 1}</strong>
                   </span>
-                  <span className="nm-badge-glass">{featured.category || 'Original'}</span>
+                  <span className="hero-rank-label">#{heroIndex + 1} on Vyntra</span>
+                </div>
+
+                <div className="nm-hero-badges">
+                  <span className="hero-rating-item">
+                    <Star size={12} fill="currentColor" aria-hidden="true" />
+                    <span>Featured</span>
+                  </span>
+                  <span className="hero-dot" aria-hidden="true">·</span>
+                  <span className="nm-meta-item">{featuredYear}</span>
+                  <span className="hero-dot" aria-hidden="true">·</span>
+                  <span className="nm-meta-item">{featured.category || 'Showcase'}</span>
+                  <span className="hero-dot" aria-hidden="true">·</span>
                   <span className="nm-meta-item">{formatDuration(featured.durationSec)}</span>
+                  <span className="hero-dot" aria-hidden="true">·</span>
                   <span className="nm-meta-item">{formatViews(featured.viewCount)} views</span>
                 </div>
 
                 <h1>{featured.title}</h1>
                 <p>
                   {featured.description ||
-                    'Stream cinema-grade creator stories, deep dives, and originals directly on Vyntra.'}
+                    'Stream cinema-grade creator stories, trailers, and originals directly on Vyntra.'}
                 </p>
+
+                <div className="nm-hero-actions">
+                  <Link to={`/watch/${featured._id}`} className="nm-btn-play">
+                    <Play size={17} fill="currentColor" aria-hidden="true" />
+                    <span>Play</span>
+                  </Link>
+
+                  <Link to={featuredChannelPath} className="nm-btn-glass">
+                    <Info size={16} aria-hidden="true" />
+                    <span>More info</span>
+                  </Link>
+
+                  {!isOwnFeatured && featured.owner?._id && (
+                    <button
+                      type="button"
+                      className={`nm-btn-glass ${isSubscribedToFeatured ? 'subscribed' : ''}`}
+                      onClick={toggleFeaturedSubscribe}
+                      disabled={subBusy}
+                    >
+                      {isSubscribedToFeatured ? <Check size={16} /> : <Bell size={16} />}
+                      <span>{isSubscribedToFeatured ? 'Subscribed' : 'Subscribe'}</span>
+                    </button>
+                  )}
+
+                  {featured.videoUrl && !featured.videoUrl.includes('.m3u8') && (
+                    <button
+                      type="button"
+                      className="nm-btn-icon"
+                      onClick={() => setLivePreview(prev => !prev)}
+                      title={livePreview ? 'Show thumbnail backdrop' : 'Preview muted video'}
+                      aria-label="Toggle live video preview"
+                    >
+                      {livePreview ? <VolumeX size={17} /> : <Volume2 size={17} />}
+                    </button>
+                  )}
+                </div>
 
                 <Link to={featuredChannelPath} className="nm-hero-creator">
                   <span className="creator-avatar" style={{ overflow: 'hidden' }}>
@@ -281,37 +335,6 @@ export default function Home({ search, mode = 'home' }) {
                     {timeAgo(featured.publishedAt || featured.createdAt)}
                   </span>
                 </Link>
-
-                <div className="nm-hero-actions">
-                  <Link to={`/watch/${featured._id}`} className="nm-btn-play">
-                    <Play size={18} fill="currentColor" />
-                    <span>Play Now</span>
-                  </Link>
-
-                  {!isOwnFeatured && featured.owner?._id && (
-                    <button
-                      type="button"
-                      className={`nm-btn-glass ${isSubscribedToFeatured ? 'subscribed' : ''}`}
-                      onClick={toggleFeaturedSubscribe}
-                      disabled={subBusy}
-                    >
-                      {isSubscribedToFeatured ? <Check size={17} /> : <Bell size={17} />}
-                      <span>{isSubscribedToFeatured ? 'Subscribed' : 'Subscribe'}</span>
-                    </button>
-                  )}
-
-                  {featured.videoUrl && (
-                    <button
-                      type="button"
-                      className="nm-btn-icon"
-                      onClick={() => setLivePreview(prev => !prev)}
-                      title={livePreview ? 'Show thumbnail backdrop' : 'Preview muted video'}
-                      aria-label="Toggle live video preview"
-                    >
-                      {livePreview ? <VolumeX size={18} /> : <Volume2 size={18} />}
-                    </button>
-                  )}
-                </div>
               </div>
             ) : (
               <div className="nm-hero-copy">
@@ -329,13 +352,7 @@ export default function Home({ search, mode = 'home' }) {
             )}
 
             {featuredList.length > 1 && (
-              <div className="nm-hero-switcher" aria-label="Featured spotlight">
-                <div className="nm-switcher-label">
-                  UP NEXT IN SPOTLIGHT{' '}
-                  <span>
-                    {heroIndex + 1} / {featuredList.length}
-                  </span>
-                </div>
+              <div className="hero-carousel-controls" aria-label="Featured spotlight controls">
                 <div className="spotlight-dots" role="tablist" aria-label="Choose spotlight video">
                   {featuredList.map((item, idx) => (
                     <button
@@ -349,22 +366,24 @@ export default function Home({ search, mode = 'home' }) {
                         setLivePreview(false);
                       }}
                       title={`Show ${item.title}`}
+                      aria-label={`Slide ${idx + 1}: ${item.title}`}
                     >
                       <span />
                     </button>
                   ))}
                 </div>
-                <div className="spotlight-next-title">
-                  Next: <strong>{featuredList[(heroIndex + 1) % featuredList.length]?.title}</strong>
-                </div>
+                <button
+                  type="button"
+                  className="hero-pause-btn"
+                  onClick={() => setHeroPaused(prev => !prev)}
+                  aria-label={heroPaused ? 'Resume spotlight slideshow' : 'Pause spotlight slideshow'}
+                  title={heroPaused ? 'Resume slideshow' : 'Pause slideshow'}
+                >
+                  {heroPaused ? <Play size={14} fill="currentColor" /> : <Pause size={14} />}
+                </button>
               </div>
             )}
           </div>
-
-          <button type="button" className="nm-scroll-cue" onClick={scrollToAllVideos}>
-            <span>Scroll to explore all videos</span>
-            <ChevronDown size={18} />
-          </button>
         </section>
       )}
 
@@ -373,8 +392,8 @@ export default function Home({ search, mode = 'home' }) {
           <section className="nm-rail-section">
             <div className="nm-row-header">
               <div className="nm-row-title">
-                <Flame size={19} className="accent-icon" />
-                <h2>Trending Now</h2>
+                <Flame size={19} className="accent-icon" aria-hidden="true" />
+                <h2>TOP {featuredList.length} on Vyntra</h2>
               </div>
               <div className="nm-rail-controls">
                 <Link to="/trending" className="text-link">
@@ -402,7 +421,7 @@ export default function Home({ search, mode = 'home' }) {
           <div className="section-heading">
             <div>
               <div className="eyebrow muted">
-                <Flame size={14} />
+                <Flame size={14} aria-hidden="true" />
                 {mode === 'trending' ? 'RULE-BASED TRENDING' : search ? 'SEARCH RESULTS' : 'FULL CATALOG'}
               </div>
               <h2>
@@ -425,7 +444,7 @@ export default function Home({ search, mode = 'home' }) {
                 className="sort-button"
                 onClick={() => setSort(sort === 'latest' ? 'popular' : 'latest')}
               >
-                <SlidersHorizontal size={15} />
+                <SlidersHorizontal size={15} aria-hidden="true" />
                 <span>{sort === 'latest' ? 'Latest First' : 'Most Viewed'}</span>
               </button>
             )}
@@ -499,7 +518,7 @@ export default function Home({ search, mode = 'home' }) {
         </section>
 
         <footer className="site-footer">
-          <Link to="/" className="footer-brand">
+          <Link to="/" className="footer-brand" translate="no">
             vyntra<span>.</span>
           </Link>
           <span>Full-screen streaming, built for creators.</span>

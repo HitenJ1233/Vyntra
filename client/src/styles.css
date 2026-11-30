@@ -1,26 +1,33 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap');
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 :root {
-  font-family: 'DM Sans', sans-serif;
-  color: #f3f3f6;
-  background: #08080b;
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  color: #f4f6fb;
+  background: #07080c;
+  color-scheme: dark;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
-  --bg: #08080b;
-  --panel: #111217;
-  --surface: #171920;
-  --line: #252730;
-  --muted: #9194a1;
+  --bg: #07080c;
+  --panel: rgba(16, 18, 27, 0.62);
+  --surface: rgba(24, 27, 38, 0.56);
+  --line: rgba(255, 255, 255, 0.11);
+  --muted: #989eb0;
   --accent: #7357ff;
-  --accent-bright: #a58bff;
+  --accent-bright: #9f8bff;
+  --accent-cyan: #24d5c6;
+  --accent-cinema: #e50914;
   --accent-soft: rgba(115, 87, 255, 0.18);
-  --white: #f5f5f7;
-  --mono: 'DM Mono', monospace;
-  --display: 'Space Grotesk', sans-serif;
+  --glass-bg: rgba(17, 19, 28, 0.58);
+  --glass-bg-strong: rgba(13, 15, 23, 0.8);
+  --glass-border: rgba(255, 255, 255, 0.12);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.15);
+  --glass-shadow: 0 16px 40px rgba(0, 0, 0, 0.44);
+  --white: #f5f7fc;
+  --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  --display: 'Outfit', 'Plus Jakarta Sans', sans-serif;
 }
 
 * {

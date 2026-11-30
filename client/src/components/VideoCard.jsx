@@ -35,10 +35,16 @@ export default function VideoCard({ video, index = 0, rank = null }) {
   const creatorPath = creatorChannelId ? `/channel/${creatorChannelId}` : '/';
 
   return (
-    <article className="video-card">
+    <article className="video-card glass-video-card">
       <Link to={`/watch/${video._id}`} className={`thumbnail ${gradients[index % gradients.length]}`}>
         {video.thumbnailUrl ? (
-          <img src={mediaUrl(video.thumbnailUrl)} alt={video.title} loading="lazy" />
+          <img
+            src={mediaUrl(video.thumbnailUrl)}
+            alt={video.title}
+            loading="lazy"
+            width="640"
+            height="360"
+          />
         ) : video.videoUrl ? (
           <video
             className="thumb-video-preview"
@@ -68,7 +74,12 @@ export default function VideoCard({ video, index = 0, rank = null }) {
           </span>
         </div>
 
-        {rank ? <span className="rank-badge">#{rank}</span> : null}
+        {rank ? (
+          <span className="rank-badge">
+            <span>TOP</span>
+            <strong>{rank}</strong>
+          </span>
+        ) : null}
         <span className="thumb-cat-badge">{video.category || 'Video'}</span>
         <span className="duration">{formatDuration(video.durationSec)}</span>
       </Link>
