@@ -8,4 +8,5 @@ server/uploads/*
 !server/uploads/.gitkeep
 server/.mongo-data
 .mongo-data
-
+REMAINING_WORK_ALLOCATION.md
+REMAINING_WORK_ALLOCATION.pdf
