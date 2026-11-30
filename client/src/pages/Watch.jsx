@@ -63,6 +63,8 @@ export default function Watch() {
 
   const [qualityLevels, setQualityLevels] = useState([]);
   const [quality, setQuality] = useState('auto');
+  const [activeLevelHeight, setActiveLevelHeight] = useState(null);
+  const [decodedResolution, setDecodedResolution] = useState('');
   const [isHlsSource, setIsHlsSource] = useState(false);
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
   const [playerSettingsOpen, setPlayerSettingsOpen] = useState(false);
@@ -155,9 +157,20 @@ export default function Watch() {
     const source = mediaUrl(video.videoUrl);
     const isHls = source.includes('.m3u8');
     setIsHlsSource(isHls);
+    setQualityLevels([]);
     setQuality('auto');
+    setActiveLevelHeight(null);
+    setDecodedResolution('');
     setPlaybackSpeed(1);
     element.playbackRate = 1;
+
+    const syncDecodedRes = () => {
+      if (element.videoWidth && element.videoHeight) {
+        setDecodedResolution(`${element.videoWidth}×${element.videoHeight}`);
+      }
+    };
+    element.addEventListener('loadedmetadata', syncDecodedRes);
+    element.addEventListener('resize', syncDecodedRes);
 
     if (isHls) {
       if (Hls.isSupported()) {
@@ -170,14 +183,25 @@ export default function Watch() {
               label: level.height ? `${level.height}p` : `${Math.round(level.bitrate / 1000)} kbps`
             }))
           );
+          if (hls.currentLevel >= 0 && hls.levels[hls.currentLevel]?.height) {
+            setActiveLevelHeight(hls.levels[hls.currentLevel].height);
+          }
+        });
+        hls.on(Hls.Events.LEVEL_SWITCHED, (_, data) => {
+          const switched = hls.levels?.[data.level];
+          if (switched?.height) setActiveLevelHeight(switched.height);
         });
         hls.loadSource(source);
         hls.attachMedia(element);
         return () => {
+          element.removeEventListener('loadedmetadata', syncDecodedRes);
+          element.removeEventListener('resize', syncDecodedRes);
           hls.destroy();
           hlsRef.current = null;
           setQualityLevels([]);
           setQuality('auto');
+          setActiveLevelHeight(null);
+          setDecodedResolution('');
           setIsHlsSource(false);
         };
       }
@@ -192,6 +216,10 @@ export default function Watch() {
     } else {
       element.src = source;
     }
+    return () => {
+      element.removeEventListener('loadedmetadata', syncDecodedRes);
+      element.removeEventListener('resize', syncDecodedRes);
+    };
   }, [video?.videoUrl]);
 
   // Apply resume position once metadata is ready
@@ -408,14 +436,21 @@ export default function Watch() {
   };
 
   const changeQuality = value => {
-    setQuality(value);
+    const normalized = String(value);
+    setQuality(normalized);
     if (hlsRef.current) {
-      if (value === 'auto') hlsRef.current.currentLevel = -1;
-      else {
+      if (normalized === 'auto') {
+        hlsRef.current.currentLevel = -1;
+        showFeedback('Quality: Auto');
+      } else {
         const levelIndex = hlsRef.current.levels.findIndex(
-          level => Number(level.height) === Number(value)
+          level => Number(level.height) === Number(normalized)
         );
-        if (levelIndex >= 0) hlsRef.current.currentLevel = levelIndex;
+        if (levelIndex >= 0) {
+          hlsRef.current.currentLevel = levelIndex;
+          setActiveLevelHeight(Number(normalized));
+          showFeedback(`Quality: ${normalized}p`);
+        }
       }
       return;
     }
@@ -650,6 +685,35 @@ export default function Watch() {
               </div>
 
               <div className="player-enhancements-right">
+                {isHlsSource && qualityLevels.length > 0 && (
+                  <div className="player-quality-pills" role="group" aria-label="Video resolution selector">
+                    <button
+                      type="button"
+                      className={`player-quality-chip${String(quality) === 'auto' ? ' is-active' : ''}`}
+                      onClick={() => changeQuality('auto')}
+                      title="Adaptive bitrate (Auto)"
+                    >
+                      Auto{String(quality) === 'auto' && activeLevelHeight ? ` (${activeLevelHeight}p)` : ''}
+                    </button>
+                    {qualityLevels.map(level => (
+                      <button
+                        key={level.height}
+                        type="button"
+                        className={`player-quality-chip${String(quality) === String(level.height) ? ' is-active' : ''}`}
+                        onClick={() => changeQuality(level.height)}
+                        title={`Lock resolution to ${level.label}`}
+                      >
+                        {level.label}
+                      </button>
+                    ))}
+                    {decodedResolution && (
+                      <span className="player-res-readout" title="Active decoded video stream dimensions">
+                        {decodedResolution}
+                      </span>
+                    )}
+                  </div>
+                )}
+
                 <button
                   type="button"
                   className={`player-tool-btn${shortcutsOpen ? ' is-active' : ''}`}
