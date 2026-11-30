@@ -13,6 +13,14 @@ import subscriptionRoutes from './routes/subscriptionRoutes.js';
 import videoRoutes from './routes/videoRoutes.js';
 import uploadRoutes from './routes/uploadRoutes.js';
 import mediaRoutes from './routes/mediaRoutes.js';
+import {
+  catalogRoutes,
+  catalogDetailRoutes,
+  channelVideoRoutes
+} from './routes/catalogRoutes.js';
+import engagementRoutes from './routes/engagementRoutes.js';
+import libraryRoutes from './routes/libraryRoutes.js';
+import analyticsRoutes from './routes/analyticsRoutes.js';
 import { notFound, errorHandler } from './middleware/errors.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -55,6 +63,7 @@ export function createApp() {
   // Member A: Auth, Users, Channels & Subscriptions
   app.use('/api/auth', authRoutes);
   app.use('/api/users', userRoutes);
+  app.use('/api/channels', channelVideoRoutes);
   app.use('/api/channels', channelRoutes);
   app.use('/api/subscriptions', subscriptionRoutes);
 
@@ -62,7 +71,14 @@ export function createApp() {
   app.use('/api/uploads', uploadRoutes);
   app.use('/api/media', mediaRoutes);
 
-  // Member B & C shared baseline video routes (future uploads/catalog/library/analytics mount here)
+  // Member C: Catalog, Engagement, Library, Watch Events & Studio Analytics
+  app.use('/api/videos', catalogRoutes);
+  app.use('/api/videos', engagementRoutes);
+  app.use('/api', libraryRoutes);
+  app.use('/api', analyticsRoutes);
+  app.use('/api/videos', catalogDetailRoutes);
+
+  // Member B & C shared baseline video routes (mine/subscriptions/legacy upload/delete)
   app.use('/api/videos', videoRoutes);
 
   app.use(notFound);
