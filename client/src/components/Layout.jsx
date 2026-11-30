@@ -5,7 +5,9 @@ import {
   Compass,
   Film,
   Flame,
+  History,
   House,
+  ListVideo,
   LogOut,
   Menu,
   Search,
@@ -217,6 +219,17 @@ export default function Layout({ children, search, setSearch }) {
             <Compass size={18} />
             <span>All Videos</span>
           </button>
+
+          <div className="side-divider" />
+          <div className="side-label">LIBRARY</div>
+          <NavLink to="/playlists" onClick={() => setDrawerOpen(false)}>
+            <ListVideo size={18} />
+            <span>Playlists &amp; Watch Later</span>
+          </NavLink>
+          <NavLink to="/history" onClick={() => setDrawerOpen(false)}>
+            <History size={18} />
+            <span>Watch History</span>
+          </NavLink>
 
           <div className="side-divider" />
           <div className="side-label">UPLOADS & STUDIO</div>

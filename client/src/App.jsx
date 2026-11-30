@@ -10,6 +10,9 @@ import Watch from './pages/Watch';
 import Studio from './pages/Studio';
 import Channel from './pages/Channel';
 import AccountSettings from './pages/AccountSettings';
+import Playlists from './pages/Playlists';
+import PlaylistDetail from './pages/PlaylistDetail';
+import History from './pages/History';
 import { AuthProvider } from './context/AuthContext';
 import './styles.css';
 
@@ -47,6 +50,30 @@ function AppContent() {
           element={
             <ProtectedRoute>
               <AccountSettings />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/playlists"
+          element={
+            <ProtectedRoute>
+              <Playlists />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/playlists/:playlistId"
+          element={
+            <ProtectedRoute>
+              <PlaylistDetail />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/history"
+          element={
+            <ProtectedRoute>
+              <History search={search} />
             </ProtectedRoute>
           }
         />
