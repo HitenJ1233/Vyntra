@@ -25,9 +25,14 @@ const rawSchema = z.object({
   JWT_SECRET: z.string().trim().optional().default(''),
   GOOGLE_CLIENT_ID: z.string().trim().optional().default(''),
   REDIS_URL: z.string().trim().optional().default(''),
-  AWS_REGION: z.string().trim().optional().default(''),
-  AWS_S3_BUCKET: z.string().trim().optional().default(''),
-  CLOUDFRONT_DOMAIN: z.string().trim().optional().default('')
+  R2_ACCOUNT_ID: z.string().trim().optional().default(''),
+  R2_ACCESS_KEY_ID: z.string().trim().optional().default(''),
+  R2_SECRET_ACCESS_KEY: z.string().trim().optional().default(''),
+  R2_BUCKET: z.string().trim().optional().default(''),
+  R2_ENDPOINT: z.string().trim().optional().default(''),
+  R2_PUBLIC_URL: z.string().trim().optional().default(''),
+  R2_SIGNING_SECRET: z.string().trim().optional().default(''),
+  TRANSCODE_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(2)
 });
 
 /**

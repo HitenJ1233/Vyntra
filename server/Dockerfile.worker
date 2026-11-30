@@ -1,0 +1,15 @@
+FROM node:20-alpine
+
+RUN apk add --no-cache ffmpeg
+
+WORKDIR /app
+
+COPY package*.json ./
+RUN npm ci --omit=dev
+
+COPY src ./src
+
+ENV NODE_ENV=production
+ENV SERVICE_NAME=vyntra-worker
+
+CMD ["node", "src/workers/transcodeWorker.js"]

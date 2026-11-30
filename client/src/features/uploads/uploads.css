@@ -1,0 +1,118 @@
+.multipart-progress-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.multipart-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 0.5rem;
+  font-size: 0.8rem;
+  color: var(--muted, #9aa0a6);
+}
+
+.cancel-upload-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.7rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 107, 107, 0.35);
+  background: rgba(255, 107, 107, 0.1);
+  color: #ff8787;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.cancel-upload-btn:hover {
+  background: rgba(255, 107, 107, 0.2);
+}
+
+.processing-status-card {
+  max-width: 640px;
+  margin: 2rem auto;
+  padding: 2.25rem;
+  border-radius: 20px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+  background: var(--surface, rgba(255, 255, 255, 0.03));
+  text-align: center;
+}
+
+.processing-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 1.5rem;
+}
+
+.status-icon.ready {
+  color: #4ade80;
+}
+
+.status-icon.failed {
+  color: #f87171;
+}
+
+.status-icon.spinning {
+  color: var(--accent, #ff4d4d);
+  animation: spin 1.2s linear infinite;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.processing-progress-wrap {
+  text-align: left;
+  margin-bottom: 1.5rem;
+}
+
+.stage-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.85rem;
+  justify-content: center;
+}
+
+.stage-pill {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: var(--muted, #9aa0a6);
+}
+
+.stage-pill.active {
+  border-color: var(--accent, #ff4d4d);
+  color: #fff;
+  background: rgba(255, 77, 77, 0.15);
+}
+
+.stage-pill.done {
+  border-color: rgba(74, 222, 128, 0.45);
+  color: #86efac;
+  background: rgba(74, 222, 128, 0.1);
+}
+
+.processing-error-box {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  justify-content: center;
+  padding: 0.85rem 1rem;
+  margin-bottom: 1.5rem;
+  border-radius: 12px;
+  background: rgba(248, 113, 113, 0.12);
+  border: 1px solid rgba(248, 113, 113, 0.3);
+  color: #fca5a5;
+  font-size: 0.88rem;
+}
