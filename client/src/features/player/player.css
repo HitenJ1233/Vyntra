@@ -111,6 +111,45 @@
   cursor: not-allowed;
 }
 
+.player-quality-pills {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.player-quality-chip {
+  border: 0;
+  border-radius: 6px;
+  padding: 4px 9px;
+  background: transparent;
+  color: #c8cddc;
+  font: 600 11px var(--mono);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.player-quality-chip:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+
+.player-quality-chip.is-active {
+  background: linear-gradient(135deg, #ff1414, #c40009);
+  color: #fff;
+}
+
+.player-res-readout {
+  padding: 0 7px 0 5px;
+  font: 500 10.5px var(--mono);
+  color: #ff858d;
+  border-left: 1px solid rgba(255, 255, 255, 0.12);
+}
+
 .player-captions-popover,
 .player-shortcuts-popover {
   position: absolute;

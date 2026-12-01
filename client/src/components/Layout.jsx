@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
+  ChevronDown,
   Clapperboard,
   Compass,
   Film,
@@ -20,6 +21,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import api, { mediaUrl } from '../lib/api';
+import BrandLogo from './BrandLogo';
 
 const sidebarCategories = ['Technology', 'Gaming', 'Music', 'Education', 'Travel', 'Lifestyle', 'Comedy'];
 
@@ -30,6 +32,11 @@ export default function Layout({ children, search, setSearch }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [channels, setChannels] = useState([]);
+  const [searchOpen, setSearchOpen] = useState(Boolean(search));
+  const [accountOpen, setAccountOpen] = useState(false);
+
+  const searchInputRef = useRef(null);
+  const accountMenuRef = useRef(null);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 36);
@@ -40,7 +47,19 @@ export default function Layout({ children, search, setSearch }) {
 
   useEffect(() => {
     setDrawerOpen(false);
+    setAccountOpen(false);
   }, [location.pathname, location.search]);
+
+  useEffect(() => {
+    if (search) setSearchOpen(true);
+  }, [search]);
+
+  useEffect(() => {
+    if (searchOpen) {
+      const id = setTimeout(() => searchInputRef.current?.focus(), 60);
+      return () => clearTimeout(id);
+    }
+  }, [searchOpen]);
 
   useEffect(() => {
     if (!drawerOpen) return;
@@ -56,12 +75,31 @@ export default function Layout({ children, search, setSearch }) {
   }, [drawerOpen]);
 
   useEffect(() => {
+    if (!accountOpen) return;
+    const onPointerDown = e => {
+      if (accountMenuRef.current && !accountMenuRef.current.contains(e.target)) {
+        setAccountOpen(false);
+      }
+    };
+    const onKey = e => {
+      if (e.key === 'Escape') setAccountOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [accountOpen]);
+
+  useEffect(() => {
     if (!user) {
       setChannels([]);
       return;
     }
     let alive = true;
-    api.get('/auth/subscriptions')
+    api
+      .get('/auth/subscriptions')
       .then(({ data }) => {
         if (alive) setChannels(data.channels || []);
       })
@@ -74,6 +112,7 @@ export default function Layout({ children, search, setSearch }) {
   const leave = () => {
     logout();
     setDrawerOpen(false);
+    setAccountOpen(false);
     navigate('/');
   };
 
@@ -93,12 +132,19 @@ export default function Layout({ children, search, setSearch }) {
 
   const handleSearchSubmit = e => {
     e.preventDefault();
-    if (location.pathname !== '/' && location.pathname !== '/trending') {
+    if (location.pathname !== '/' && location.pathname !== '/trending' && location.pathname !== '/history') {
       navigate('/');
     }
   };
 
+  const handleSearchBlur = () => {
+    if (!search.trim()) {
+      setSearchOpen(false);
+    }
+  };
+
   const isAuthPage = location.pathname === '/login' || location.pathname === '/signup';
+  const ownChannelId = user?.channelId || user?.id;
 
   return (
     <div className={`app-shell ${isAuthPage ? 'is-auth-page' : ''}`}>
@@ -111,71 +157,180 @@ export default function Layout({ children, search, setSearch }) {
             aria-label="Open navigation sidebar"
             aria-expanded={drawerOpen}
           >
-            <Menu size={21} />
+            <Menu size={19} />
           </button>
-          <Link to="/" className="brand">
-            <span className="brand-mark"><span className="brand-v">V</span><span className="brand-play">▶</span></span>
-            <span className="brand-word">VYNTRA<span className="brand-dot">+</span></span>
+          <Link to="/" className="brand" translate="no">
+            <BrandLogo size="md" />
           </Link>
-          <nav className="top-nav-links" aria-label="Primary">
-            <NavLink end to="/">Home</NavLink>
-            <NavLink to="/trending">Trending</NavLink>
-            <NavLink to="/subscriptions">Subscriptions</NavLink>
-            <NavLink to="/studio">Uploads</NavLink>
-          </nav>
         </div>
 
-        <form className="searchbar" onSubmit={handleSearchSubmit}>
-          <Search size={16} />
-          <input
-            value={search}
-            onChange={e => {
-              setSearch(e.target.value);
-              if (location.pathname !== '/' && location.pathname !== '/trending') {
-                navigate('/');
-              }
-            }}
-            placeholder="Search movies, videos, creators..."
-          />
-          {search && (
-            <button
-              type="button"
-              className="search-clear"
-              onClick={() => setSearch('')}
-              aria-label="Clear search"
-            >
-              <X size={14} />
-            </button>
-          )}
-        </form>
+        <div className="topbar-right-cluster">
+          <div className="glass-nav-pill">
+            <nav className="top-nav-links" aria-label="Primary">
+              <NavLink end to="/">
+                <House size={15} aria-hidden="true" />
+                <span>Home</span>
+              </NavLink>
+              <NavLink to="/trending">
+                <Flame size={15} aria-hidden="true" />
+                <span>Trending</span>
+              </NavLink>
+              <NavLink to="/subscriptions">
+                <Tv size={15} aria-hidden="true" />
+                <span>Subscriptions</span>
+              </NavLink>
+              <NavLink to="/playlists">
+                <ListVideo size={15} aria-hidden="true" />
+                <span>Playlists</span>
+              </NavLink>
+              <NavLink to="/studio">
+                <Clapperboard size={15} aria-hidden="true" />
+                <span>Studio</span>
+              </NavLink>
+            </nav>
 
-        <div className="top-actions">
-          <Link to="/upload" className="upload-button">
-            <Upload size={16} />
-            <span>Upload</span>
-          </Link>
-          {user ? (
-            <button
-              className="avatar"
-              style={{ overflow: 'hidden', padding: 0 }}
-              title={`${user.name} — Creator Studio`}
-              onClick={() => navigate('/studio')}
-            >
-              {user.avatarUrl ? (
-                <img
-                  src={mediaUrl(user.avatarUrl)}
-                  alt={user.name}
-                  style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+            <span className="glass-nav-divider" aria-hidden="true" />
+
+            {searchOpen ? (
+              <form className="glass-search-inline" onSubmit={handleSearchSubmit}>
+                <Search size={15} aria-hidden="true" />
+                <input
+                  ref={searchInputRef}
+                  value={search}
+                  aria-label="Search videos and creators"
+                  onBlur={handleSearchBlur}
+                  onKeyDown={e => {
+                    if (e.key === 'Escape') {
+                      setSearch('');
+                      setSearchOpen(false);
+                    }
+                  }}
+                  onChange={e => {
+                    setSearch(e.target.value);
+                    if (
+                      location.pathname !== '/' &&
+                      location.pathname !== '/trending' &&
+                      location.pathname !== '/history'
+                    ) {
+                      navigate('/');
+                    }
+                  }}
+                  placeholder="Search trailers, creators…"
                 />
-              ) : (
-                user.name?.charAt(0).toUpperCase()
-              )}
-            </button>
-          ) : (
-            <Link className="signin-button" to="/login">
-              Sign in
+                <button
+                  type="button"
+                  className="search-clear"
+                  onClick={() => {
+                    setSearch('');
+                    setSearchOpen(false);
+                  }}
+                  aria-label="Close search"
+                >
+                  <X size={13} />
+                </button>
+              </form>
+            ) : (
+              <button
+                type="button"
+                className="glass-icon-trigger"
+                onClick={() => setSearchOpen(true)}
+                aria-label="Search catalog"
+                title="Search videos"
+              >
+                <Search size={16} />
+              </button>
+            )}
+
+            <Link to="/upload" className="glass-upload-pill" title="Upload video">
+              <Upload size={15} aria-hidden="true" />
+              <span>Upload</span>
             </Link>
-          )}
+
+            <div className="glass-account-wrap" ref={accountMenuRef}>
+              {user ? (
+                <button
+                  type="button"
+                  className={`glass-account-btn ${accountOpen ? 'is-open' : ''}`}
+                  onClick={() => setAccountOpen(prev => !prev)}
+                  aria-label="Account menu"
+                  aria-expanded={accountOpen}
+                >
+                  <span className="avatar avatar-mini" style={{ overflow: 'hidden', padding: 0 }}>
+                    {user.avatarUrl ? (
+                      <img
+                        src={mediaUrl(user.avatarUrl)}
+                        alt={user.name}
+                        style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                      />
+                    ) : (
+                      user.name?.charAt(0).toUpperCase()
+                    )}
+                  </span>
+                  <ChevronDown size={14} aria-hidden="true" />
+                </button>
+              ) : (
+                <Link className="glass-signin-pill" to="/login">
+                  <UserRound size={15} aria-hidden="true" />
+                  <span>Sign in</span>
+                </Link>
+              )}
+
+              {user && accountOpen && (
+                <div className="glass-account-dropdown" role="menu" aria-label="Account options">
+                  <div className="glass-dropdown-header">
+                    <strong>{user.name}</strong>
+                    <small>{user.email}</small>
+                  </div>
+                  <Link
+                    to={`/channel/${ownChannelId}`}
+                    className="glass-dropdown-item"
+                    role="menuitem"
+                    onClick={() => setAccountOpen(false)}
+                  >
+                    <UserRound size={15} />
+                    <span>Your Channel</span>
+                  </Link>
+                  <Link
+                    to="/studio"
+                    className="glass-dropdown-item"
+                    role="menuitem"
+                    onClick={() => setAccountOpen(false)}
+                  >
+                    <Clapperboard size={15} />
+                    <span>Creator Studio</span>
+                  </Link>
+                  <Link
+                    to="/history"
+                    className="glass-dropdown-item"
+                    role="menuitem"
+                    onClick={() => setAccountOpen(false)}
+                  >
+                    <History size={15} />
+                    <span>Watch History</span>
+                  </Link>
+                  <Link
+                    to="/settings"
+                    className="glass-dropdown-item"
+                    role="menuitem"
+                    onClick={() => setAccountOpen(false)}
+                  >
+                    <Settings size={15} />
+                    <span>Channel Settings</span>
+                  </Link>
+                  <div className="glass-dropdown-divider" />
+                  <button
+                    type="button"
+                    className="glass-dropdown-item is-danger"
+                    role="menuitem"
+                    onClick={leave}
+                  >
+                    <LogOut size={15} />
+                    <span>Sign out</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       </header>
 
@@ -187,9 +342,8 @@ export default function Layout({ children, search, setSearch }) {
 
       <aside className={`sidebar ${drawerOpen ? 'sidebar-open' : ''}`} aria-label="Slideable sidebar">
         <div className="sidebar-header">
-          <Link to="/" className="brand" onClick={() => setDrawerOpen(false)}>
-            <span className="brand-mark"><span className="brand-v">V</span><span className="brand-play">▶</span></span>
-            <span className="brand-word">VYNTRA<span className="brand-dot">+</span></span>
+          <Link to="/" className="brand" onClick={() => setDrawerOpen(false)} translate="no">
+            <BrandLogo size="md" />
           </Link>
           <button
             type="button"
@@ -232,7 +386,7 @@ export default function Layout({ children, search, setSearch }) {
           </NavLink>
 
           <div className="side-divider" />
-          <div className="side-label">UPLOADS & STUDIO</div>
+          <div className="side-label">UPLOADS &amp; STUDIO</div>
           <NavLink to="/upload" onClick={() => setDrawerOpen(false)}>
             <Upload size={18} />
             <span>Upload Video</span>
@@ -243,10 +397,7 @@ export default function Layout({ children, search, setSearch }) {
           </NavLink>
           {user && (
             <>
-              <NavLink
-                to={`/channel/${user.channelId || user.id}`}
-                onClick={() => setDrawerOpen(false)}
-              >
+              <NavLink to={`/channel/${ownChannelId}`} onClick={() => setDrawerOpen(false)}>
                 <UserRound size={18} />
                 <span>Your Channel</span>
               </NavLink>

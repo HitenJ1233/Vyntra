@@ -15,6 +15,7 @@ import PlaylistDetail from './pages/PlaylistDetail';
 import History from './pages/History';
 import { AuthProvider } from './context/AuthContext';
 import './styles.css';
+import './glass-theme.css';
 
 function AppContent() {
   const [search, setSearch] = useState('');
