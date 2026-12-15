@@ -29,6 +29,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export function createApp() {
   const app = express();
+  app.set('trust proxy', 1);
   app.use(cors({ origin: env.CLIENT_URL || 'http://localhost:5173' }));
   app.use(express.json({ limit: '1mb' }));
   if (process.env.NODE_ENV !== 'test' && env.NODE_ENV !== 'test') {
@@ -40,7 +41,8 @@ export function createApp() {
       windowMs: 15 * 60 * 1000,
       limit: process.env.NODE_ENV === 'test' || env.NODE_ENV === 'test' ? 5000 : 300,
       standardHeaders: 'draft-7',
-      legacyHeaders: false
+      legacyHeaders: false,
+      skip: req => req.path === '/health' || req.path.startsWith('/media/')
     })
   );
   app.use(
