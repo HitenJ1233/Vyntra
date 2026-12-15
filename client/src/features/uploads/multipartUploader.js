@@ -1,6 +1,6 @@
 import api from '../../lib/api';
 
-const CONCURRENCY = 3;
+const CONCURRENCY = 5;
 const MAX_PART_RETRIES = 3;
 const RESUME_STORAGE_KEY = 'vyntra_multipart_resume_v1';
 
