@@ -426,7 +426,8 @@ export async function streamSignedHlsMedia(req, res, next) {
         const rewritten = rewriteM3u8WithSignatures({ content: text, videoId, subDir });
         return res.send(rewritten);
       }
-      return pipeline(obj.Body, res);
+      await pipeline(obj.Body, res);
+      return;
     }
 
     const localFile = path.resolve(localUploadsDir, 'hls', videoId, relativePath);
@@ -438,6 +439,9 @@ export async function streamSignedHlsMedia(req, res, next) {
     }
     return res.sendFile(localFile);
   } catch (err) {
+    if (err.code === 'ERR_STREAM_PREMATURE_CLOSE' || err.code === 'ECONNRESET' || err.name === 'AbortError' || res.headersSent) {
+      return;
+    }
     if (err.name === 'NoSuchKey' || err.code === 'ENOENT') {
       return next(new AppError(404, 'NOT_FOUND', 'Media asset not found.'));
     }

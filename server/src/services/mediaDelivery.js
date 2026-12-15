@@ -5,7 +5,7 @@ import { isR2Configured } from './r2.js';
 const DEFAULT_TTL_SEC = 4 * 60 * 60; // 4 hours
 
 function getSigningSecret() {
-  return env.R2_SIGNING_SECRET || env.JWT_SECRET;
+  return env.B2_SIGNING_SECRET || env.R2_SIGNING_SECRET || env.JWT_SECRET;
 }
 
 /**
@@ -44,8 +44,10 @@ export function buildSignedMediaUrl({ videoId, relativePath, expiresInSec = DEFA
   const exp = Math.floor(Date.now() / 1000) + expiresInSec;
   const sig = signPlaybackKey(key, exp);
 
-  if (env.R2_PUBLIC_URL && !env.R2_SIGNING_SECRET) {
-    return `${env.R2_PUBLIC_URL.replace(/\/+$/, '')}/${key}`;
+  const publicUrl = env.B2_PUBLIC_URL || env.R2_PUBLIC_URL;
+  const signingSecret = env.B2_SIGNING_SECRET || env.R2_SIGNING_SECRET;
+  if (publicUrl && !signingSecret) {
+    return `${publicUrl.replace(/\/+$/, '')}/${key}`;
   }
 
   return `/api/media/hls/${videoId}/${cleanRel}?exp=${exp}&sig=${sig}`;
@@ -55,7 +57,7 @@ export function buildSignedMediaUrl({ videoId, relativePath, expiresInSec = DEFA
  * Builds the master HLS and thumbnail playback URLs for a transcoded video.
  */
 export function buildPlaybackUrls({ videoId }) {
-  if (isR2Configured() || env.R2_PUBLIC_URL) {
+  if (isR2Configured() || env.B2_PUBLIC_URL || env.R2_PUBLIC_URL) {
     return {
       hlsMasterUrl: buildSignedMediaUrl({ videoId, relativePath: 'master.m3u8' }),
       thumbnailUrl: buildSignedMediaUrl({ videoId, relativePath: 'thumbnail.jpg' })

@@ -1,5 +1,9 @@
-import 'dotenv/config';
+import dotenv from 'dotenv';
 import { z } from 'zod';
+
+if (process.env.NODE_ENV !== 'test') {
+  dotenv.config();
+}
 
 const DEV_JWT_FALLBACK = 'vyntra_default_dev_secret_jwt_key_2026';
 
@@ -32,6 +36,14 @@ const rawSchema = z.object({
   R2_ENDPOINT: z.string().trim().optional().default(''),
   R2_PUBLIC_URL: z.string().trim().optional().default(''),
   R2_SIGNING_SECRET: z.string().trim().optional().default(''),
+  B2_KEY_ID: z.string().trim().optional().default(''),
+  B2_APPLICATION_KEY: z.string().trim().optional().default(''),
+  B2_BUCKET: z.string().trim().optional().default(''),
+  B2_BUCKET_ID: z.string().trim().optional().default(''),
+  B2_ENDPOINT: z.string().trim().optional().default(''),
+  B2_REGION: z.string().trim().optional().default(''),
+  B2_PUBLIC_URL: z.string().trim().optional().default(''),
+  B2_SIGNING_SECRET: z.string().trim().optional().default(''),
   TRANSCODE_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(2)
 });
 

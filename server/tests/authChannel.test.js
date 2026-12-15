@@ -61,11 +61,13 @@ test.beforeEach(async () => {
   await Promise.all([User.deleteMany({}), Channel.deleteMany({}), Subscription.deleteMany({})]);
 });
 
-test('health endpoint returns service and redis status', async () => {
+test('health endpoint returns service, database, storage, and redis status', async () => {
   const res = await apiFetch('/health');
   assert.equal(res.status, 200);
   assert.equal(res.data.status, 'ok');
   assert.equal(res.data.service, 'Vyntra API');
+  assert.equal(res.data.database?.status, 'connected');
+  assert.ok(res.data.storage?.provider);
   assert.ok(res.data.timestamp);
 });
 

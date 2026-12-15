@@ -10,7 +10,7 @@ import { MongoMemoryServer } from 'mongodb-memory-server';
 import { createApp } from '../src/app.js';
 import Video from '../src/models/Video.js';
 import UploadSession from '../src/models/UploadSession.js';
-import { resolveR2Endpoint, isR2Configured } from '../src/services/r2.js';
+import { resolveR2Endpoint, resolveStorageConfig, isR2Configured } from '../src/services/r2.js';
 import {
   signPlaybackKey,
   verifyPlaybackKey,
@@ -88,6 +88,32 @@ test('Cloudflare R2 config resolution and signed media delivery helpers', () => 
 
   assert.match(getMediaCacheControl('segment_001.ts'), /immutable/);
   assert.match(getMediaCacheControl('master.m3u8'), /must-revalidate/);
+});
+
+test('Backblaze B2 config resolution normalizes endpoint and infers region', () => {
+  const resolved = resolveStorageConfig({
+    B2_ENDPOINT: 's3.eu-central-003.backblazeb2.com',
+    B2_BUCKET: 'Chechi',
+    B2_KEY_ID: '003abc123',
+    B2_APPLICATION_KEY: 'K003secret'
+  });
+
+  assert.equal(resolved.provider, 'b2');
+  assert.equal(resolved.endpoint, 'https://s3.eu-central-003.backblazeb2.com');
+  assert.equal(resolved.region, 'eu-central-003');
+  assert.equal(resolved.bucket, 'Chechi');
+  assert.equal(isR2Configured({
+    B2_ENDPOINT: 's3.eu-central-003.backblazeb2.com',
+    B2_BUCKET: 'Chechi',
+    B2_KEY_ID: '003abc123',
+    B2_APPLICATION_KEY: 'K003secret'
+  }), true);
+  assert.equal(isR2Configured({
+    B2_ENDPOINT: 's3.eu-central-003.backblazeb2.com',
+    B2_BUCKET: 'Chechi',
+    B2_KEY_ID: '',
+    B2_APPLICATION_KEY: ''
+  }), false);
 });
 
 test('selectRenditions skips unneeded upscaling while keeping at least 360p', () => {
