@@ -7,4 +7,6 @@ const commentSchema = new mongoose.Schema({
   parent: { type: mongoose.Schema.Types.ObjectId, ref: 'Comment', default: null }
 }, { timestamps: true });
 
+commentSchema.index({ video: 1, parent: 1, createdAt: 1 });
+
 export default mongoose.model('Comment', commentSchema);

@@ -1,4 +1,4 @@
-/* Scoped styles for StudioAnalytics matching Vyntra dark violet-to-cyan theme */
+/* Scoped styles for StudioAnalytics matching Vyntra crimson & frosted glass theme */
 
 .studio-analytics {
   margin: 8px 0 36px;
@@ -60,7 +60,7 @@
 }
 
 .analytics-toolbar .analytics-range-btn.is-active {
-  background: linear-gradient(135deg, var(--accent), #5b42e8);
+  background: linear-gradient(135deg, #ff1414, #b80009);
   color: var(--white);
 }
 
@@ -98,8 +98,8 @@
   gap: 14px;
   padding: 16px 18px;
   border-radius: 12px;
-  border: 1px solid rgba(36, 213, 198, 0.3);
-  background: linear-gradient(135deg, rgba(115, 87, 255, 0.08), rgba(36, 213, 198, 0.07));
+  border: 1px solid rgba(255, 77, 88, 0.34);
+  background: linear-gradient(135deg, rgba(229, 9, 20, 0.1), rgba(255, 255, 255, 0.03));
   color: var(--white);
 }
 
@@ -119,8 +119,8 @@
   border-radius: 10px;
   display: grid;
   place-items: center;
-  background: rgba(36, 213, 198, 0.14);
-  color: #6df0e4;
+  background: rgba(229, 9, 20, 0.16);
+  color: #ff7a82;
   flex-shrink: 0;
 }
 
@@ -248,7 +248,7 @@
 }
 
 .analytics-kpi-grid .analytics-kpi-card > span svg {
-  color: #6df0e4;
+  color: #ff6b73;
 }
 
 .analytics-kpi-grid .analytics-kpi-card strong {
@@ -306,7 +306,7 @@
 }
 
 .analytics-chart-card .analytics-chart-readout strong {
-  color: #6df0e4;
+  color: #ff7a82;
   font-weight: 600;
 }
 
@@ -409,7 +409,7 @@
 .retention-bars .retention-bar-fill {
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, var(--accent), #24d5c6);
+  background: linear-gradient(90deg, #b80009, #ff333d);
   transition: width 0.3s ease;
 }
 
@@ -491,7 +491,7 @@
 }
 
 .analytics-table-wrap .analytics-video-title-cell a:hover {
-  color: #6df0e4;
+  color: #ff7a82;
 }
 
 @media (max-width: 960px) {

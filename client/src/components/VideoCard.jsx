@@ -1,6 +1,8 @@
 import { Link } from 'react-router-dom';
 import { Play } from 'lucide-react';
 import { mediaUrl } from '../lib/api';
+import SaveToPlaylistMenu from '../features/library/SaveToPlaylistMenu';
+import '../features/library/library.css';
 
 const gradients = ['thumb-purple', 'thumb-blue', 'thumb-orange', 'thumb-green'];
 
@@ -29,11 +31,20 @@ export function timeAgo(value) {
 }
 
 export default function VideoCard({ video, index = 0, rank = null }) {
+  const creatorChannelId = video.owner?.channelId || video.owner?._id;
+  const creatorPath = creatorChannelId ? `/channel/${creatorChannelId}` : '/';
+
   return (
-    <article className="video-card">
+    <article className="video-card glass-video-card">
       <Link to={`/watch/${video._id}`} className={`thumbnail ${gradients[index % gradients.length]}`}>
         {video.thumbnailUrl ? (
-          <img src={mediaUrl(video.thumbnailUrl)} alt={video.title} loading="lazy" />
+          <img
+            src={mediaUrl(video.thumbnailUrl)}
+            alt={video.title}
+            loading="lazy"
+            width="640"
+            height="360"
+          />
         ) : video.videoUrl ? (
           <video
             className="thumb-video-preview"
@@ -63,24 +74,40 @@ export default function VideoCard({ video, index = 0, rank = null }) {
           </span>
         </div>
 
-        {rank ? <span className="rank-badge">#{rank}</span> : null}
+        {rank ? (
+          <span className="rank-badge">
+            <span>TOP</span>
+            <strong>{rank}</strong>
+          </span>
+        ) : null}
         <span className="thumb-cat-badge">{video.category || 'Video'}</span>
         <span className="duration">{formatDuration(video.durationSec)}</span>
       </Link>
 
       <div className="video-meta">
-        <div className="creator-avatar">
-          {video.owner?.name?.charAt(0).toUpperCase() || 'V'}
-        </div>
+        <Link to={creatorPath} className="creator-avatar" style={{ overflow: 'hidden' }}>
+          {video.owner?.avatarUrl ? (
+            <img
+              src={mediaUrl(video.owner.avatarUrl)}
+              alt={video.owner.name || 'Creator'}
+              style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+            />
+          ) : (
+            video.owner?.name?.charAt(0).toUpperCase() || 'V'
+          )}
+        </Link>
         <div className="video-copy">
           <Link to={`/watch/${video._id}`} className="video-title">
             {video.title}
           </Link>
-          <div className="creator-name">{video.owner?.name || 'Vyntra creator'}</div>
+          <Link to={creatorPath} className="video-creator-link">
+            {video.owner?.name || 'Vyntra creator'}
+          </Link>
           <div className="video-stats">
             {formatViews(video.viewCount)} views <span>·</span> {timeAgo(video.publishedAt || video.createdAt)}
           </div>
         </div>
+        {video._id && <SaveToPlaylistMenu videoId={video._id} variant="icon" />}
       </div>
     </article>
   );

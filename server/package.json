@@ -9,6 +9,7 @@
     "test": "node --test tests/*.test.js",
     "smoke:e2e": "node tests/smoke-e2e.mjs",
     "seed": "node src/seed.js",
+    "seed:local": "node src/seedLocalTrailers.js",
     "db:view": "node src/inspectDb.js"
   },
   "dependencies": {

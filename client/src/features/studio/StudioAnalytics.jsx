@@ -422,8 +422,8 @@ export default function StudioAnalytics() {
                     >
                       <defs>
                         <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor="#24d5c6" />
-                          <stop offset="100%" stopColor="#7357ff" />
+                          <stop offset="0%" stopColor="#ff333d" />
+                          <stop offset="100%" stopColor="#990008" />
                         </linearGradient>
                       </defs>
 
