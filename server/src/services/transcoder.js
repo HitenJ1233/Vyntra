@@ -125,9 +125,9 @@ export async function transcodeToHls({ videoId, originalPath, workDir, onProgres
   const isLightweight = process.env.NODE_ENV === 'production' || process.env.TRANSCODE_LIGHTWEIGHT === 'true';
   const canFastRemux = isLightweight && probe.videoCodec === 'h264';
   const activeRenditions = canFastRemux
-    ? selected
+    ? [selected[selected.length - 1]]
     : isLightweight
-      ? selected.slice(0, 2)
+      ? [selected[0]]
       : selected;
 
   const outputDir = path.join(workDir, 'hls');
@@ -284,7 +284,12 @@ export async function processTranscodeJob({ videoId, storageKey, onProgress }) {
     } else {
       const targetDir = path.join(localUploadsDir, 'hls', String(videoId));
       await fs.mkdir(targetDir, { recursive: true });
-      await fs.cp(outputDir, targetDir, { recursive: true, force: true });
+      const files = await listFilesRecursive(outputDir);
+      for (const { fullPath, relPath } of files) {
+        const dest = path.join(targetDir, relPath);
+        await fs.mkdir(path.dirname(dest), { recursive: true });
+        await fs.copyFile(fullPath, dest);
+      }
     }
 
     const latestVideo = await Video.findById(videoId).select('thumbnailKey').lean();
