@@ -54,19 +54,67 @@ export function buildSignedMediaUrl({ videoId, relativePath, expiresInSec = DEFA
 }
 
 /**
+ * Extracts the relative asset path inside hls/<videoId>/ from a signed or local URL.
+ */
+export function extractHlsRelativePath(url, videoId) {
+  if (!url || !videoId) return '';
+  const clean = String(url).split('?')[0];
+  const prefixApi = `/api/media/hls/${videoId}/`;
+  if (clean.startsWith(prefixApi)) return clean.slice(prefixApi.length);
+  const prefixUploads = `/uploads/hls/${videoId}/`;
+  if (clean.startsWith(prefixUploads)) return clean.slice(prefixUploads.length);
+  return '';
+}
+
+/**
+ * Builds the playback or thumbnail URL for a specific thumbnail asset inside hls/<videoId>/.
+ */
+export function buildThumbnailUrl({ videoId, thumbnailKey = 'thumbnail.jpg' }) {
+  const cleanKey = String(thumbnailKey || 'thumbnail.jpg').replace(/^\/+/, '');
+  if (isR2Configured() || env.B2_PUBLIC_URL || env.R2_PUBLIC_URL) {
+    return buildSignedMediaUrl({ videoId, relativePath: cleanKey });
+  }
+  return `/uploads/hls/${videoId}/${cleanKey}`;
+}
+
+/**
  * Builds the master HLS and thumbnail playback URLs for a transcoded video.
  */
-export function buildPlaybackUrls({ videoId }) {
+export function buildPlaybackUrls({ videoId, thumbnailKey = 'thumbnail.jpg' }) {
+  const cleanKey = String(thumbnailKey || 'thumbnail.jpg').replace(/^\/+/, '');
   if (isR2Configured() || env.B2_PUBLIC_URL || env.R2_PUBLIC_URL) {
     return {
       hlsMasterUrl: buildSignedMediaUrl({ videoId, relativePath: 'master.m3u8' }),
-      thumbnailUrl: buildSignedMediaUrl({ videoId, relativePath: 'thumbnail.jpg' })
+      thumbnailUrl: buildSignedMediaUrl({ videoId, relativePath: cleanKey })
     };
   }
   return {
     hlsMasterUrl: `/uploads/hls/${videoId}/master.m3u8`,
-    thumbnailUrl: `/uploads/hls/${videoId}/thumbnail.jpg`
+    thumbnailUrl: `/uploads/hls/${videoId}/${cleanKey}`
   };
+}
+
+/**
+ * Refreshes signed HLS and thumbnail URLs on a video object while preserving custom thumbnails.
+ */
+export function refreshSignedMediaIfNeeded(videoObj) {
+  if (!videoObj) return videoObj;
+  const resolvedThumbKey =
+    videoObj.thumbnailKey ||
+    extractHlsRelativePath(videoObj.thumbnailUrl, videoObj._id) ||
+    'thumbnail.jpg';
+
+  if (videoObj.hlsMasterUrl?.startsWith('/api/media/hls/') || videoObj.videoUrl?.startsWith('/api/media/hls/')) {
+    const urls = buildPlaybackUrls({ videoId: videoObj._id, thumbnailKey: resolvedThumbKey });
+    videoObj.hlsMasterUrl = urls.hlsMasterUrl;
+    videoObj.videoUrl = urls.hlsMasterUrl;
+    if (!videoObj.thumbnailUrl || videoObj.thumbnailUrl.startsWith('/api/media/hls/')) {
+      videoObj.thumbnailUrl = urls.thumbnailUrl;
+    }
+  } else if (videoObj.thumbnailUrl?.startsWith('/api/media/hls/')) {
+    videoObj.thumbnailUrl = buildThumbnailUrl({ videoId: videoObj._id, thumbnailKey: resolvedThumbKey });
+  }
+  return videoObj;
 }
 
 /**
@@ -96,7 +144,7 @@ export function getMediaCacheControl(filename) {
   if (filename.endsWith('.m3u8')) {
     return 'public, max-age=60, must-revalidate';
   }
-  if (filename.endsWith('.jpg') || filename.endsWith('.jpeg') || filename.endsWith('.png')) {
+  if (filename.endsWith('.jpg') || filename.endsWith('.jpeg') || filename.endsWith('.png') || filename.endsWith('.webp')) {
     return 'public, max-age=86400';
   }
   return 'private, max-age=300';
@@ -107,5 +155,6 @@ export function getMediaContentType(filename) {
   if (filename.endsWith('.ts')) return 'video/mp2t';
   if (filename.endsWith('.jpg') || filename.endsWith('.jpeg')) return 'image/jpeg';
   if (filename.endsWith('.png')) return 'image/png';
+  if (filename.endsWith('.webp')) return 'image/webp';
   return 'application/octet-stream';
 }

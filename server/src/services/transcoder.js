@@ -118,7 +118,7 @@ async function listFilesRecursive(dir, baseDir = dir) {
 /**
  * Transcodes a local source file into multi-bitrate HLS + thumbnail in workDir.
  */
-export async function transcodeToHls({ videoId, originalPath, workDir, onProgress }) {
+export async function transcodeToHls({ videoId, originalPath, workDir, onProgress, skipThumbnail = false }) {
   await onProgress?.({ stage: 'probing', progress: 5 });
   const probe = await probeVideo(originalPath);
   const selected = selectRenditions(probe.height);
@@ -180,10 +180,12 @@ export async function transcodeToHls({ videoId, originalPath, workDir, onProgres
 
     await runFfmpegWithProgress(args, probe.durationSec, frac => {
       const pct = Math.min(75, Math.round(startPct + frac * sliceSpan));
-      onProgress?.({
-        stage: remuxThisVariant ? 'packaging_hls' : `transcoding_${resolution.name}`,
-        progress: pct
-      }).catch(() => {});
+      Promise.resolve(
+        onProgress?.({
+          stage: remuxThisVariant ? 'packaging_hls' : `transcoding_${resolution.name}`,
+          progress: pct
+        })
+      ).catch(() => {});
     });
     variants.push({
       ...resolution,
@@ -200,12 +202,14 @@ export async function transcodeToHls({ videoId, originalPath, workDir, onProgres
   }
   await fs.writeFile(path.join(outputDir, 'master.m3u8'), `${masterLines.join('\n')}\n`);
 
-  const thumbnailPath = path.join(outputDir, 'thumbnail.jpg');
-  const thumbSeek = probe.durationSec >= 2 ? '00:00:01' : '00:00:00';
-  await runCommand('ffmpeg', [
-    '-y', '-ss', thumbSeek, '-i', originalPath,
-    '-an', '-sn', '-dn', '-frames:v', '1', '-vf', 'scale=640:-2:flags=fast_bilinear', '-q:v', '4', thumbnailPath
-  ]);
+  if (!skipThumbnail) {
+    const thumbnailPath = path.join(outputDir, 'thumbnail.jpg');
+    const thumbSeek = probe.durationSec >= 2 ? '00:00:01' : '00:00:00';
+    await runCommand('ffmpeg', [
+      '-y', '-ss', thumbSeek, '-i', originalPath,
+      '-an', '-sn', '-dn', '-frames:v', '1', '-vf', 'scale=640:-2:flags=fast_bilinear', '-q:v', '4', thumbnailPath
+    ]);
+  }
 
   return {
     durationSec: probe.durationSec,
@@ -243,11 +247,17 @@ export async function processTranscodeJob({ videoId, storageKey, onProgress }) {
       await fs.copyFile(localPath, localSourcePath);
     }
 
+    const initialVideo = await Video.findById(videoId).select('thumbnailKey').lean();
+    const hasInitialCustomThumb = Boolean(
+      initialVideo?.thumbnailKey && initialVideo.thumbnailKey !== 'thumbnail.jpg'
+    );
+
     const { durationSec, renditions, outputDir } = await transcodeToHls({
       videoId,
       originalPath: localSourcePath,
       workDir,
-      onProgress: report
+      onProgress: report,
+      skipThumbnail: hasInitialCustomThumb
     });
 
     await report({ stage: 'uploading', progress: 85 });
@@ -273,17 +283,26 @@ export async function processTranscodeJob({ videoId, storageKey, onProgress }) {
       }
     } else {
       const targetDir = path.join(localUploadsDir, 'hls', String(videoId));
-      await fs.mkdir(path.dirname(targetDir), { recursive: true });
-      await fs.rm(targetDir, { recursive: true, force: true });
-      await fs.cp(outputDir, targetDir, { recursive: true });
+      await fs.mkdir(targetDir, { recursive: true });
+      await fs.cp(outputDir, targetDir, { recursive: true, force: true });
     }
 
-    const { hlsMasterUrl, thumbnailUrl } = buildPlaybackUrls({ videoId });
+    const latestVideo = await Video.findById(videoId).select('thumbnailKey').lean();
+    const activeThumbnailKey =
+      latestVideo?.thumbnailKey && latestVideo.thumbnailKey !== 'thumbnail.jpg'
+        ? latestVideo.thumbnailKey
+        : 'thumbnail.jpg';
+
+    const { hlsMasterUrl, thumbnailUrl } = buildPlaybackUrls({
+      videoId,
+      thumbnailKey: activeThumbnailKey
+    });
     await Video.findByIdAndUpdate(videoId, {
       durationSec,
       renditions,
       hlsMasterUrl,
       videoUrl: hlsMasterUrl,
+      thumbnailKey: activeThumbnailKey,
       thumbnailUrl,
       status: 'ready',
       processingStage: 'ready',

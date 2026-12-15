@@ -10,6 +10,7 @@ import {
   GetObjectCommand,
   PutObjectCommand,
   ListObjectsV2Command,
+  DeleteObjectCommand,
   DeleteObjectsCommand,
   HeadBucketCommand
 } from '@aws-sdk/client-s3';
@@ -202,6 +203,26 @@ export async function uploadFileToR2({ key, filePath, contentType, cacheControl 
     Body: stream,
     ContentType: contentType,
     ...(cacheControl ? { CacheControl: cacheControl } : {})
+  }));
+}
+
+export async function uploadBufferToR2({ key, buffer, contentType, cacheControl }) {
+  const client = getR2Client();
+  return client.send(new PutObjectCommand({
+    Bucket: getActiveBucket(),
+    Key: key,
+    Body: buffer,
+    ContentLength: buffer.length,
+    ContentType: contentType,
+    ...(cacheControl ? { CacheControl: cacheControl } : {})
+  }));
+}
+
+export async function deleteR2Object({ key }) {
+  const client = getR2Client();
+  return client.send(new DeleteObjectCommand({
+    Bucket: getActiveBucket(),
+    Key: key
   }));
 }
 

@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import Video from '../models/Video.js';
 import Comment from '../models/Comment.js';
 import Like from '../models/Like.js';
@@ -5,8 +6,34 @@ import UploadSession from '../models/UploadSession.js';
 import path from 'node:path';
 import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { AppError } from '../middleware/errors.js';
 import { enqueueTranscode } from '../services/transcoder.js';
-import { isR2Configured, deleteR2Prefix } from '../services/r2.js';
+import {
+  isR2Configured,
+  deleteR2Prefix,
+  deleteR2Object,
+  uploadBufferToR2
+} from '../services/r2.js';
+import {
+  buildThumbnailUrl,
+  extractHlsRelativePath,
+  getMediaCacheControl,
+  refreshSignedMediaIfNeeded
+} from '../services/mediaDelivery.js';
+
+const THUMBNAIL_EXT_BY_MIME = {
+  'image/jpeg': '.jpg',
+  'image/jpg': '.jpg',
+  'image/png': '.png',
+  'image/webp': '.webp'
+};
+
+function parseTagsInput(tags) {
+  if (Array.isArray(tags)) {
+    return tags.map(t => String(t).trim()).filter(Boolean).slice(0, 15);
+  }
+  return String(tags || '').split(',').map(t => t.trim()).filter(Boolean).slice(0, 15);
+}
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const uploadsDir = path.resolve(__dirname, '../../uploads');
@@ -119,9 +146,115 @@ export async function addComment(req, res, next) {
 
 export async function myVideos(req, res, next) {
   try {
-    const videos = await Video.find({ owner: req.user._id }).sort({ createdAt: -1 });
+    const docs = await Video.find({ owner: req.user._id }).sort({ createdAt: -1 });
+    const videos = docs.map(doc => refreshSignedMediaIfNeeded(doc.toObject()));
     res.json({ videos });
   } catch (e) { next(e); }
+}
+
+/**
+ * PATCH /api/videos/:id
+ * Updates metadata (title, description, category, tags) for an existing video owned by the user.
+ */
+export async function updateVideoDetails(req, res, next) {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      throw new AppError(400, 'BAD_REQUEST', 'Invalid video identifier.');
+    }
+
+    const video = await Video.findById(req.params.id);
+    if (!video) {
+      throw new AppError(404, 'NOT_FOUND', 'Video not found.');
+    }
+    if (String(video.owner) !== String(req.user._id)) {
+      throw new AppError(403, 'FORBIDDEN', 'You can only edit your own videos.');
+    }
+
+    const { title, description, category, tags } = req.body;
+    if (title !== undefined) video.title = title;
+    if (description !== undefined) video.description = description;
+    if (category !== undefined) video.category = category;
+    if (tags !== undefined) video.tags = parseTagsInput(tags);
+
+    await video.save();
+    res.json({ video: refreshSignedMediaIfNeeded(video.toObject()) });
+  } catch (e) {
+    next(e);
+  }
+}
+
+/**
+ * POST /api/videos/:id/thumbnail
+ * Uploads or replaces a custom thumbnail image (or captured video frame) for a creator's video.
+ */
+export async function updateVideoThumbnail(req, res, next) {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      throw new AppError(400, 'BAD_REQUEST', 'Invalid video identifier.');
+    }
+
+    const video = await Video.findById(req.params.id);
+    if (!video) {
+      throw new AppError(404, 'NOT_FOUND', 'Video not found.');
+    }
+    if (String(video.owner) !== String(req.user._id)) {
+      throw new AppError(403, 'FORBIDDEN', 'You can only update thumbnails for your own videos.');
+    }
+    if (!req.file?.buffer?.length) {
+      throw new AppError(400, 'VALIDATION_ERROR', 'Choose a JPG, PNG, or WebP thumbnail image.');
+    }
+
+    const ext = THUMBNAIL_EXT_BY_MIME[req.file.mimetype];
+    if (!ext) {
+      throw new AppError(400, 'VALIDATION_ERROR', 'Only JPG, PNG, and WebP thumbnail images are supported.');
+    }
+
+    const previousKey =
+      video.thumbnailKey || extractHlsRelativePath(video.thumbnailUrl, video._id);
+    const nextKey = `thumbnail-${Date.now()}${ext}`;
+    const objectKey = `hls/${video._id}/${nextKey}`;
+
+    if (isR2Configured()) {
+      await uploadBufferToR2({
+        key: objectKey,
+        buffer: req.file.buffer,
+        contentType: req.file.mimetype,
+        cacheControl: getMediaCacheControl(nextKey)
+      });
+    } else {
+      const videoHlsDir = path.join(uploadsDir, 'hls', String(video._id));
+      await fs.mkdir(videoHlsDir, { recursive: true });
+      await fs.writeFile(path.join(videoHlsDir, nextKey), req.file.buffer);
+    }
+
+    if (previousKey && previousKey !== nextKey && !previousKey.includes('..') && !previousKey.includes('/')) {
+      if (isR2Configured()) {
+        await deleteR2Object({ key: `hls/${video._id}/${previousKey}` }).catch(() => {});
+      } else {
+        const prevPath = path.resolve(uploadsDir, 'hls', String(video._id), previousKey);
+        const videoHlsDir = path.resolve(uploadsDir, 'hls', String(video._id));
+        if (prevPath.startsWith(`${videoHlsDir}${path.sep}`)) {
+          await fs.rm(prevPath, { force: true }).catch(() => {});
+        }
+      }
+    }
+
+    const thumbnailUrl = buildThumbnailUrl({ videoId: video._id, thumbnailKey: nextKey });
+    video.thumbnailKey = nextKey;
+    video.thumbnailUrl = thumbnailUrl;
+    await video.save();
+
+    res.json({
+      thumbnailUrl,
+      video: {
+        _id: video._id,
+        thumbnailKey: video.thumbnailKey,
+        thumbnailUrl: video.thumbnailUrl
+      }
+    });
+  } catch (e) {
+    next(e);
+  }
 }
 
 export async function deleteVideo(req, res, next) {

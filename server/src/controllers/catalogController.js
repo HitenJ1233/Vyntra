@@ -6,7 +6,7 @@ import Subscription from '../models/Subscription.js';
 import VideoMetrics from '../models/VideoMetrics.js';
 import { AppError } from '../middleware/errors.js';
 import { resolveChannel } from '../services/channelService.js';
-import { buildPlaybackUrls } from '../services/mediaDelivery.js';
+import { refreshSignedMediaIfNeeded } from '../services/mediaDelivery.js';
 import { getPendingViewsForVideo } from '../workers/metricsFlushJob.js';
 
 function encodeCursor(payload) {
@@ -22,18 +22,6 @@ function decodeCursor(raw) {
   } catch {
     return null;
   }
-}
-
-function refreshSignedMediaIfNeeded(videoObj) {
-  if (videoObj.hlsMasterUrl?.startsWith('/api/media/hls/') || videoObj.videoUrl?.startsWith('/api/media/hls/')) {
-    const urls = buildPlaybackUrls({ videoId: videoObj._id });
-    videoObj.hlsMasterUrl = urls.hlsMasterUrl;
-    videoObj.videoUrl = urls.hlsMasterUrl;
-    if (!videoObj.thumbnailUrl || videoObj.thumbnailUrl.startsWith('/api/media/hls/')) {
-      videoObj.thumbnailUrl = urls.thumbnailUrl;
-    }
-  }
-  return videoObj;
 }
 
 export async function enrichVideosForResponse(rawVideos) {
