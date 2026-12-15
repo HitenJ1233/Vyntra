@@ -160,9 +160,9 @@ export async function transcodeToHls({ videoId, originalPath, workDir, onProgres
     const videoArgs = canFastRemux
       ? ['-c:v', 'copy']
       : [
-          '-vf', `scale=${resolution.width}:${resolution.height}:force_original_aspect_ratio=decrease,pad=${resolution.width}:${resolution.height}:(ow-iw)/2:(oh-ih)/2`,
-          '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '26', '-pix_fmt', 'yuv420p',
-          '-threads', '1'
+          '-vf', `scale=${resolution.width}:${resolution.height}:force_original_aspect_ratio=decrease:flags=fast_bilinear,pad=${resolution.width}:${resolution.height}:(ow-iw)/2:(oh-ih)/2`,
+          '-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency', '-crf', '28', '-pix_fmt', 'yuv420p',
+          '-g', '60', '-sc_threshold', '0', '-threads', '1'
         ];
 
     const args = [
@@ -171,7 +171,7 @@ export async function transcodeToHls({ videoId, originalPath, workDir, onProgres
       ...(probe.hasAudio ? ['-map', '0:a:0?'] : []),
       ...videoArgs,
       ...audioArgs,
-      '-f', 'hls', '-hls_time', '6', '-hls_playlist_type', 'vod',
+      '-f', 'hls', '-hls_time', '10', '-hls_playlist_type', 'vod',
       '-hls_flags', 'independent_segments',
       '-hls_segment_filename', segments,
       playlist
@@ -203,7 +203,7 @@ export async function transcodeToHls({ videoId, originalPath, workDir, onProgres
   const thumbSeek = probe.durationSec >= 2 ? '00:00:01' : '00:00:00';
   await runCommand('ffmpeg', [
     '-y', '-ss', thumbSeek, '-i', originalPath,
-    '-frames:v', '1', '-vf', 'scale=640:-2', '-q:v', '3', thumbnailPath
+    '-an', '-sn', '-dn', '-frames:v', '1', '-vf', 'scale=640:-2:flags=fast_bilinear', '-q:v', '4', thumbnailPath
   ]);
 
   return {
@@ -253,7 +253,7 @@ export async function processTranscodeJob({ videoId, storageKey, onProgress }) {
 
     if (isR2Configured()) {
       const files = await listFilesRecursive(outputDir);
-      const UPLOAD_CONCURRENCY = 5;
+      const UPLOAD_CONCURRENCY = 10;
       for (let i = 0; i < files.length; i += UPLOAD_CONCURRENCY) {
         const batch = files.slice(i, i + UPLOAD_CONCURRENCY);
         await Promise.all(
