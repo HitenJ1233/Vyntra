@@ -7,7 +7,7 @@ import BrandLogo from '../components/BrandLogo';
 
 export default function Auth({ mode = 'login' }) {
   const isSignup = mode === 'signup'; const [form, setForm] = useState({ name: '', email: '', password: '' }); const [showPassword, setShowPassword] = useState(false); const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const googleButton = useRef(null); const googleBusy = useRef(false); const googleHandlers = useRef(null); const { acceptSession } = useAuth(); const navigate = useNavigate(); const location = useLocation();
-  const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+  const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim();
   googleHandlers.current = { acceptSession, navigate, returnTo: location.state?.from || '/studio' };
   useEffect(() => {
     if (!googleClientId || !googleButton.current) return undefined;
@@ -41,7 +41,7 @@ export default function Auth({ mode = 'login' }) {
         size: 'large',
         shape: 'rectangular',
         text: isSignup ? 'signup_with' : 'signin_with',
-        width: Math.min(googleButton.current.clientWidth, 360)
+        width: Math.max(240, Math.min(googleButton.current.clientWidth || 320, 360))
       });
     };
     if (window.google?.accounts?.id) {
