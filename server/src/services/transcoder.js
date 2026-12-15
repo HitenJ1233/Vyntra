@@ -125,9 +125,9 @@ export async function transcodeToHls({ videoId, originalPath, workDir, onProgres
   const isLightweight = process.env.NODE_ENV === 'production' || process.env.TRANSCODE_LIGHTWEIGHT === 'true';
   const canFastRemux = isLightweight && probe.videoCodec === 'h264';
   const activeRenditions = canFastRemux
-    ? [selected[selected.length - 1]]
+    ? selected
     : isLightweight
-      ? [selected[0]]
+      ? selected.slice(0, 2)
       : selected;
 
   const outputDir = path.join(workDir, 'hls');
@@ -139,10 +139,11 @@ export async function transcodeToHls({ videoId, originalPath, workDir, onProgres
 
   for (let i = 0; i < activeRenditions.length; i += 1) {
     const resolution = activeRenditions[i];
+    const remuxThisVariant = canFastRemux && i === activeRenditions.length - 1;
     const startPct = baseProgress + (i / activeRenditions.length) * transcodeSpan;
     const sliceSpan = transcodeSpan / activeRenditions.length;
     await onProgress?.({
-      stage: canFastRemux ? 'packaging_hls' : `transcoding_${resolution.name}`,
+      stage: remuxThisVariant ? 'packaging_hls' : `transcoding_${resolution.name}`,
       progress: Math.round(startPct)
     });
 
@@ -153,11 +154,11 @@ export async function transcodeToHls({ videoId, originalPath, workDir, onProgres
 
     const audioArgs = !probe.hasAudio
       ? []
-      : canFastRemux && probe.audioCodec === 'aac'
+      : remuxThisVariant && probe.audioCodec === 'aac'
         ? ['-c:a', 'copy']
         : ['-c:a', 'aac', '-b:a', '96k', '-ac', '2', '-ar', '48000'];
 
-    const videoArgs = canFastRemux
+    const videoArgs = remuxThisVariant
       ? ['-c:v', 'copy']
       : [
           '-vf', `scale=${resolution.width}:${resolution.height}:force_original_aspect_ratio=decrease:flags=fast_bilinear,pad=${resolution.width}:${resolution.height}:(ow-iw)/2:(oh-ih)/2`,
@@ -180,7 +181,7 @@ export async function transcodeToHls({ videoId, originalPath, workDir, onProgres
     await runFfmpegWithProgress(args, probe.durationSec, frac => {
       const pct = Math.min(75, Math.round(startPct + frac * sliceSpan));
       onProgress?.({
-        stage: canFastRemux ? 'packaging_hls' : `transcoding_${resolution.name}`,
+        stage: remuxThisVariant ? 'packaging_hls' : `transcoding_${resolution.name}`,
         progress: pct
       }).catch(() => {});
     });
