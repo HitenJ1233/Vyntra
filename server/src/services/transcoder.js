@@ -106,12 +106,13 @@ export async function transcodeToHls({ videoId, originalPath, workDir, onProgres
     const segments = path.join(variantDir, 'segment_%03d.ts');
 
     const args = [
-      '-y', '-i', originalPath,
+      '-y', '-threads', '1', '-i', originalPath,
       '-map', '0:v:0',
       ...(probe.hasAudio ? ['-map', '0:a:0?'] : []),
       '-vf', `scale=${resolution.width}:${resolution.height}:force_original_aspect_ratio=decrease,pad=${resolution.width}:${resolution.height}:(ow-iw)/2:(oh-ih)/2`,
-      '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p',
-      ...(probe.hasAudio ? ['-c:a', 'aac', '-b:a', '128k', '-ac', '2', '-ar', '48000'] : []),
+      '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '26', '-pix_fmt', 'yuv420p',
+      '-threads', '1',
+      ...(probe.hasAudio ? ['-c:a', 'aac', '-b:a', '96k', '-ac', '2', '-ar', '48000'] : []),
       '-f', 'hls', '-hls_time', '6', '-hls_playlist_type', 'vod',
       '-hls_flags', 'independent_segments',
       '-hls_segment_filename', segments,
@@ -188,19 +189,22 @@ export async function processTranscodeJob({ videoId, storageKey, onProgress }) {
 
     if (isR2Configured()) {
       const files = await listFilesRecursive(outputDir);
-      for (let i = 0; i < files.length; i += 1) {
-        const { fullPath, relPath } = files[i];
-        const key = `hls/${videoId}/${relPath}`;
-        await uploadFileToR2({
-          key,
-          filePath: fullPath,
-          contentType: getMediaContentType(relPath),
-          cacheControl: getMediaCacheControl(relPath)
-        });
-        const uploadPct = 85 + Math.round(((i + 1) / files.length) * 12);
-        if (i % 5 === 0 || i === files.length - 1) {
-          await report({ stage: 'uploading', progress: Math.min(97, uploadPct) });
-        }
+      const UPLOAD_CONCURRENCY = 5;
+      for (let i = 0; i < files.length; i += UPLOAD_CONCURRENCY) {
+        const batch = files.slice(i, i + UPLOAD_CONCURRENCY);
+        await Promise.all(
+          batch.map(({ fullPath, relPath }) =>
+            uploadFileToR2({
+              key: `hls/${videoId}/${relPath}`,
+              filePath: fullPath,
+              contentType: getMediaContentType(relPath),
+              cacheControl: getMediaCacheControl(relPath)
+            })
+          )
+        );
+        const uploadedCount = Math.min(files.length, i + batch.length);
+        const uploadPct = 85 + Math.round((uploadedCount / files.length) * 12);
+        await report({ stage: 'uploading', progress: Math.min(97, uploadPct) });
       }
     } else {
       const targetDir = path.join(localUploadsDir, 'hls', String(videoId));
