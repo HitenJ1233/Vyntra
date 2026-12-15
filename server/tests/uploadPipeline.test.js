@@ -16,7 +16,9 @@ import {
   verifyPlaybackKey,
   rewriteM3u8WithSignatures,
   getMediaCacheControl,
-  buildSignedMediaUrl
+  getMediaContentType,
+  buildSignedMediaUrl,
+  buildPlaybackUrls
 } from '../src/services/mediaDelivery.js';
 import { probeVideo, selectRenditions, processTranscodeJob } from '../src/services/transcoder.js';
 
@@ -259,4 +261,221 @@ test('Multipart upload lifecycle (init -> sign -> upload -> complete -> status -
   assert.equal(delRes.status, 200);
   const abortedSession = await UploadSession.findOne({ uploadId: abortData.uploadId });
   assert.equal(abortedSession.status, 'aborted');
+});
+
+test('Custom video thumbnail upload, validation, replacement, and transcode preservation', async () => {
+  const { token: ownerToken } = await registerUser('thumb-owner@vyntra.test');
+  const { token: otherToken } = await registerUser('thumb-other@vyntra.test');
+
+  const tmpMp4 = path.join(os.tmpdir(), `vyntra-thumb-test-${Date.now()}.mp4`);
+  const gen = spawnSync('ffmpeg', [
+    '-y', '-f', 'lavfi', '-i', 'testsrc=duration=2:size=640x360:rate=24',
+    '-f', 'lavfi', '-i', 'sine=frequency=440:duration=2',
+    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', tmpMp4
+  ], { stdio: 'ignore' });
+  assert.equal(gen.status, 0, 'ffmpeg must generate test mp4');
+  const mp4Bytes = await fs.readFile(tmpMp4);
+  await fs.rm(tmpMp4, { force: true });
+
+  // Generate real 1x1 PNG bytes
+  const pngBytes = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2ZkAAAAASUVORK5CYII=',
+    'base64'
+  );
+  // Real JPEG SOI/EOI minimal payload for replacement check
+  const jpgBytes = Buffer.from(
+    '/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=',
+    'base64'
+  );
+
+  // Create upload session & upload video source
+  const initRes = await fetch(`${baseUrl}/api/uploads/init`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ownerToken}` },
+    body: JSON.stringify({
+      fileName: 'thumb-clip.mp4',
+      contentType: 'video/mp4',
+      sizeBytes: mp4Bytes.length,
+      title: 'Custom Thumb Clip'
+    })
+  });
+  assert.equal(initRes.status, 201);
+  const initData = await initRes.json();
+  createdVideoIds.push(initData.videoId);
+
+  const signRes = await fetch(`${baseUrl}/api/uploads/${initData.uploadId}/parts/sign`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ownerToken}` },
+    body: JSON.stringify({ partNumbers: [1] })
+  });
+  const signData = await signRes.json();
+  const putRes = await fetch(`${baseUrl}${signData.parts[0].url}`, {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${ownerToken}`, 'Content-Type': 'application/octet-stream' },
+    body: mp4Bytes
+  });
+  const etag = putRes.headers.get('etag');
+
+  // Unauthenticated request rejected
+  const unauthForm = new FormData();
+  unauthForm.append('thumbnail', new Blob([pngBytes], { type: 'image/png' }), 'cover.png');
+  const unauthRes = await fetch(`${baseUrl}/api/videos/${initData.videoId}/thumbnail`, {
+    method: 'POST',
+    body: unauthForm
+  });
+  assert.equal(unauthRes.status, 401);
+
+  // Non-owner rejected
+  const otherForm = new FormData();
+  otherForm.append('thumbnail', new Blob([pngBytes], { type: 'image/png' }), 'cover.png');
+  const forbiddenRes = await fetch(`${baseUrl}/api/videos/${initData.videoId}/thumbnail`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${otherToken}` },
+    body: otherForm
+  });
+  assert.equal(forbiddenRes.status, 403);
+
+  // Invalid MIME type rejected
+  const badForm = new FormData();
+  badForm.append('thumbnail', new Blob(['hello'], { type: 'text/plain' }), 'notes.txt');
+  const badTypeRes = await fetch(`${baseUrl}/api/videos/${initData.videoId}/thumbnail`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${ownerToken}` },
+    body: badForm
+  });
+  assert.equal(badTypeRes.status, 400);
+
+  // Upload custom PNG thumbnail BEFORE transcode completes
+  const pngForm = new FormData();
+  pngForm.append('thumbnail', new Blob([pngBytes], { type: 'image/png' }), 'snap.png');
+  const thumbRes = await fetch(`${baseUrl}/api/videos/${initData.videoId}/thumbnail`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${ownerToken}` },
+    body: pngForm
+  });
+  assert.equal(thumbRes.status, 200);
+  const thumbData = await thumbRes.json();
+  assert.match(thumbData.thumbnailUrl, new RegExp(`/uploads/hls/${initData.videoId}/thumbnail-\\d+\\.png$`));
+  const firstThumbKey = thumbData.video.thumbnailKey;
+  assert.match(firstThumbKey, /^thumbnail-\d+\.png$/);
+
+  // Verify file actually exists and is served
+  const firstFetch = await fetch(`${baseUrl}${thumbData.thumbnailUrl}`);
+  assert.equal(firstFetch.status, 200);
+
+  // Complete upload and run transcoding — must preserve custom thumbnail instead of overwriting with auto frame
+  const completeRes = await fetch(`${baseUrl}/api/uploads/${initData.uploadId}/complete`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ownerToken}` },
+    body: JSON.stringify({ parts: [{ partNumber: 1, etag }] })
+  });
+  assert.equal(completeRes.status, 202);
+
+  const session = await UploadSession.findOne({ uploadId: initData.uploadId });
+  const transcodeResult = await processTranscodeJob({
+    videoId: initData.videoId,
+    storageKey: session.storageKey
+  });
+  assert.equal(transcodeResult.thumbnailUrl, thumbData.thumbnailUrl);
+
+  const detailRes = await fetch(`${baseUrl}/api/videos/${initData.videoId}`);
+  assert.equal(detailRes.status, 200);
+  const detailData = await detailRes.json();
+  assert.equal(detailData.video.thumbnailUrl, thumbData.thumbnailUrl);
+
+  // Replace thumbnail in Studio with a new JPG and verify old custom file is cleaned up
+  await new Promise(r => setTimeout(r, 15));
+  const jpgForm = new FormData();
+  jpgForm.append('thumbnail', new Blob([jpgBytes], { type: 'image/jpeg' }), 'manual.jpg');
+  const replaceRes = await fetch(`${baseUrl}/api/videos/${initData.videoId}/thumbnail`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${ownerToken}` },
+    body: jpgForm
+  });
+  assert.equal(replaceRes.status, 200);
+  const replaceData = await replaceRes.json();
+  assert.notEqual(replaceData.thumbnailUrl, thumbData.thumbnailUrl);
+  assert.match(replaceData.thumbnailUrl, /\.jpg$/);
+
+  const oldThumbPath = path.join(uploadsDir, 'hls', String(initData.videoId), firstThumbKey);
+  await assert.rejects(() => fs.stat(oldThumbPath), /ENOENT/);
+
+  // Verify buildPlaybackUrls & webp content type helper support custom thumbnailKey
+  const customUrls = buildPlaybackUrls({ videoId: 'vid99', thumbnailKey: 'thumbnail-123.webp' });
+  assert.equal(customUrls.thumbnailUrl, '/uploads/hls/vid99/thumbnail-123.webp');
+  assert.equal(getMediaContentType('thumbnail-123.webp'), 'image/webp');
+});
+
+test('Video details update (PATCH /api/videos/:id) validates ownership, input, and persists edits', async () => {
+  const { token: ownerToken } = await registerUser('edit-owner@vyntra.test');
+  const { token: otherToken } = await registerUser('edit-other@vyntra.test');
+
+  const initRes = await fetch(`${baseUrl}/api/uploads/init`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ownerToken}` },
+    body: JSON.stringify({
+      fileName: 'edit-clip.mp4',
+      contentType: 'video/mp4',
+      sizeBytes: 2048,
+      title: 'Original Title',
+      description: 'Old description',
+      category: 'Other',
+      tags: 'old'
+    })
+  });
+  assert.equal(initRes.status, 201);
+  const { videoId } = await initRes.json();
+  createdVideoIds.push(videoId);
+
+  // Unauthenticated rejected
+  const unauthRes = await fetch(`${baseUrl}/api/videos/${videoId}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Updated Title' })
+  });
+  assert.equal(unauthRes.status, 401);
+
+  // Non-owner rejected
+  const otherRes = await fetch(`${baseUrl}/api/videos/${videoId}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${otherToken}` },
+    body: JSON.stringify({ title: 'Hijacked Title' })
+  });
+  assert.equal(otherRes.status, 403);
+
+  // Blank title rejected
+  const badRes = await fetch(`${baseUrl}/api/videos/${videoId}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ownerToken}` },
+    body: JSON.stringify({ title: '   ' })
+  });
+  assert.equal(badRes.status, 400);
+
+  // Valid update succeeds
+  const patchRes = await fetch(`${baseUrl}/api/videos/${videoId}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ownerToken}` },
+    body: JSON.stringify({
+      title: 'Updated Cinema Title',
+      description: 'New detailed summary',
+      category: 'Technology',
+      tags: 'hls, react, vyntra'
+    })
+  });
+  assert.equal(patchRes.status, 200);
+  const patchData = await patchRes.json();
+  assert.equal(patchData.video.title, 'Updated Cinema Title');
+  assert.equal(patchData.video.description, 'New detailed summary');
+  assert.equal(patchData.video.category, 'Technology');
+  assert.deepEqual(patchData.video.tags, ['hls', 'react', 'vyntra']);
+
+  // Persisted on /videos/mine and /videos/:id
+  const mineRes = await fetch(`${baseUrl}/api/videos/mine`, {
+    headers: { Authorization: `Bearer ${ownerToken}` }
+  });
+  assert.equal(mineRes.status, 200);
+  const mineData = await mineRes.json();
+  const edited = mineData.videos.find(v => String(v._id) === String(videoId));
+  assert.equal(edited.title, 'Updated Cinema Title');
+  assert.equal(edited.category, 'Technology');
 });

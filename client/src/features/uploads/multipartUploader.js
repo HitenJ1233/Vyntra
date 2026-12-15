@@ -114,6 +114,21 @@ async function uploadPartWithRetry(params) {
   }
 }
 
+export async function uploadVideoThumbnail({ videoId, fileOrBlob, fileName, signal }) {
+  const formData = new FormData();
+  const resolvedName =
+    fileName ||
+    fileOrBlob?.name ||
+    (fileOrBlob?.type === 'image/png'
+      ? 'thumbnail.png'
+      : fileOrBlob?.type === 'image/webp'
+        ? 'thumbnail.webp'
+        : 'thumbnail.jpg');
+  formData.append('thumbnail', fileOrBlob, resolvedName);
+  const { data } = await api.post(`/videos/${videoId}/thumbnail`, formData, { signal });
+  return data;
+}
+
 /**
  * Slices a video file and uploads parts concurrently to Cloudflare R2 (or local fallback)
  * using presigned URLs, with byte-level progress, part retries, and session resume.
@@ -121,6 +136,8 @@ async function uploadPartWithRetry(params) {
 export async function uploadVideoMultipart({
   file,
   metadata,
+  thumbnailBlob = null,
+  thumbnailFileName = '',
   onProgress,
   onSessionCreated,
   signal
@@ -230,6 +247,15 @@ export async function uploadVideoMultipart({
 
   const workers = Array.from({ length: Math.min(CONCURRENCY, Math.max(1, pendingPartNumbers.length)) }, () => worker());
   await Promise.all(workers);
+
+  if (thumbnailBlob) {
+    await uploadVideoThumbnail({
+      videoId: session.videoId,
+      fileOrBlob: thumbnailBlob,
+      fileName: thumbnailFileName,
+      signal
+    });
+  }
 
   const orderedParts = Array.from({ length: totalParts }, (_, i) => ({
     partNumber: i + 1,

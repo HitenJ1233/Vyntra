@@ -17,6 +17,7 @@ const videoSchema = new mongoose.Schema({
   videoUrl: { type: String, default: '' },
   originalFileUrl: { type: String, default: '' },
   thumbnailUrl: { type: String, default: '' },
+  thumbnailKey: { type: String, default: '' },
   originalName: { type: String, default: '' },
   mimeType: { type: String, default: '' },
   sizeBytes: { type: Number, default: 0 },
