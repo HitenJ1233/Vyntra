@@ -1,9 +1,12 @@
 import Video from '../models/Video.js';
 import Comment from '../models/Comment.js';
+import Like from '../models/Like.js';
+import UploadSession from '../models/UploadSession.js';
 import path from 'node:path';
 import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { enqueueTranscode } from '../services/transcoder.js';
+import { isR2Configured, deleteR2Prefix } from '../services/r2.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const uploadsDir = path.resolve(__dirname, '../../uploads');
@@ -127,12 +130,22 @@ export async function deleteVideo(req, res, next) {
     if (!video) return res.status(404).json({ message: 'Video not found.' });
     if (String(video.owner) !== String(req.user._id)) return res.status(403).json({ message: 'You can only delete your own videos.' });
 
-    // Remove the original and generated HLS assets from local storage.
+    // Remove the original and generated HLS assets from object storage (B2/R2) or local storage.
+    if (isR2Configured()) {
+      await Promise.all([
+        deleteR2Prefix({ prefix: `raw/${video._id}/` }).catch(() => {}),
+        deleteR2Prefix({ prefix: `hls/${video._id}/` }).catch(() => {})
+      ]);
+    }
     const localPathFromUrl = value => value?.startsWith('/uploads/') ? path.resolve(uploadsDir, value.slice('/uploads/'.length)) : null;
     const original = localPathFromUrl(video.originalFileUrl || video.videoUrl);
     if (original && original.startsWith(`${uploadsDir}${path.sep}`) && !original.includes(`${path.sep}hls${path.sep}`)) await fs.rm(original, { force: true }).catch(() => {});
     await fs.rm(path.join(uploadsDir, 'hls', String(video._id)), { recursive: true, force: true }).catch(() => {});
-    await Comment.deleteMany({ video: video._id });
+    await Promise.all([
+      Comment.deleteMany({ video: video._id }),
+      Like.deleteMany({ video: video._id }),
+      UploadSession.deleteMany({ video: video._id })
+    ]);
     await video.deleteOne();
     res.json({ message: 'Video deleted.' });
   } catch (e) { next(e); }

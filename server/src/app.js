@@ -5,7 +5,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import rateLimit from 'express-rate-limit';
 import { env } from './config/env.js';
+import { getDBStatus } from './config/db.js';
 import { isRedisReady } from './config/redis.js';
+import { isR2Configured, resolveStorageConfig } from './services/r2.js';
 import authRoutes from './routes/authRoutes.js';
 import userRoutes from './routes/userRoutes.js';
 import channelRoutes from './routes/channelRoutes.js';
@@ -51,14 +53,23 @@ export function createApp() {
     })
   );
 
-  app.get('/api/health', (req, res) =>
+  app.get('/api/health', (req, res) => {
+    const storage = resolveStorageConfig();
+    const storageConfigured = isR2Configured();
     res.json({
       status: 'ok',
       service: 'Vyntra API',
+      database: getDBStatus(),
+      storage: {
+        provider: storageConfigured ? storage.provider : 'local',
+        configured: storageConfigured,
+        bucket: storageConfigured ? storage.bucket : null,
+        region: storageConfigured ? storage.region : null
+      },
       redis: isRedisReady() ? 'connected' : 'disabled_or_unavailable',
       timestamp: new Date().toISOString()
-    })
-  );
+    });
+  });
 
   // Member A: Auth, Users, Channels & Subscriptions
   app.use('/api/auth', authRoutes);

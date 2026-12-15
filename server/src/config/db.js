@@ -5,23 +5,48 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 let embeddedMongoServer = null;
+let dbMode = 'disconnected';
+
+export function getDBStatus() {
+  const stateMap = {
+    0: 'disconnected',
+    1: 'connected',
+    2: 'connecting',
+    3: 'disconnecting'
+  };
+  const readyState = mongoose.connection.readyState;
+  return {
+    status: stateMap[readyState] || 'unknown',
+    mode: readyState === 1 ? (dbMode === 'disconnected' ? 'external' : dbMode) : 'disconnected',
+    host: mongoose.connection.host || null,
+    name: mongoose.connection.name || null
+  };
+}
 
 export async function connectDB() {
   const uri = process.env.MONGODB_URI?.trim();
   const isPlaceholder = !uri || uri.includes('YOUR_USER') || uri.includes('YOUR_PASSWORD') || uri.includes('YOUR_CLUSTER');
+  const isProd = process.env.NODE_ENV === 'production';
 
   // 1. Try external MONGODB_URI if specified
   if (!isPlaceholder) {
     try {
       console.log('Connecting to MongoDB via MONGODB_URI...');
-      await mongoose.connect(uri, { serverSelectionTimeoutMS: 5000 });
-      console.log(`MongoDB connected: ${mongoose.connection.host}`);
+      await mongoose.connect(uri, { serverSelectionTimeoutMS: 8000 });
+      dbMode = 'external';
+      console.log(`MongoDB connected: ${mongoose.connection.host} (db: ${mongoose.connection.name})`);
       return;
     } catch (err) {
+      if (isProd) {
+        throw new Error(`Failed to connect to MongoDB in production: ${err.message}`);
+      }
       console.warn(`Could not connect to external MONGODB_URI (${err.message}).`);
       console.warn('Falling back to local persistent embedded MongoDB instance...');
     }
   } else {
+    if (isProd) {
+      throw new Error('MONGODB_URI must be configured in production.');
+    }
     console.log('No external MONGODB_URI configured in server/.env.');
     console.log('Using local persistent MongoDB instance on fixed port 27017...');
   }
@@ -36,6 +61,7 @@ export async function connectDB() {
   // 2. Check if a local instance is already running on port 27017
   try {
     await mongoose.connect(defaultLocalUri, { serverSelectionTimeoutMS: 1200 });
+    dbMode = 'local-persistent';
     console.log(`MongoDB connected: Existing local instance on port ${FIXED_PORT}`);
     return;
   } catch {
@@ -81,6 +107,7 @@ export async function connectDB() {
   fs.writeFileSync(activeUriFile, embeddedUri, 'utf8');
 
   await mongoose.connect(embeddedUri);
+  dbMode = 'local-persistent';
   console.log(`MongoDB connected (Fixed local port): mongodb://127.0.0.1:${FIXED_PORT}/vyntra`);
   console.log(`Database storage location: ${dbPath}`);
   console.log('MongoDB Compass connection: mongodb://127.0.0.1:27017/vyntra');
