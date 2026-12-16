@@ -125,9 +125,9 @@ export async function transcodeToHls({ videoId, originalPath, workDir, onProgres
   const isLightweight = process.env.NODE_ENV === 'production' || process.env.TRANSCODE_LIGHTWEIGHT === 'true';
   const canFastRemux = isLightweight && probe.videoCodec === 'h264';
   const activeRenditions = canFastRemux
-    ? [selected[selected.length - 1]]
+    ? selected
     : isLightweight
-      ? [selected[0]]
+      ? selected.slice(0, 2)
       : selected;
 
   const outputDir = path.join(workDir, 'hls');
@@ -180,12 +180,10 @@ export async function transcodeToHls({ videoId, originalPath, workDir, onProgres
 
     await runFfmpegWithProgress(args, probe.durationSec, frac => {
       const pct = Math.min(75, Math.round(startPct + frac * sliceSpan));
-      Promise.resolve(
-        onProgress?.({
-          stage: remuxThisVariant ? 'packaging_hls' : `transcoding_${resolution.name}`,
-          progress: pct
-        })
-      ).catch(() => {});
+      onProgress?.({
+        stage: remuxThisVariant ? 'packaging_hls' : `transcoding_${resolution.name}`,
+        progress: pct
+      }).catch(() => {});
     });
     variants.push({
       ...resolution,
@@ -202,14 +200,12 @@ export async function transcodeToHls({ videoId, originalPath, workDir, onProgres
   }
   await fs.writeFile(path.join(outputDir, 'master.m3u8'), `${masterLines.join('\n')}\n`);
 
-  if (!skipThumbnail) {
-    const thumbnailPath = path.join(outputDir, 'thumbnail.jpg');
-    const thumbSeek = probe.durationSec >= 2 ? '00:00:01' : '00:00:00';
-    await runCommand('ffmpeg', [
-      '-y', '-ss', thumbSeek, '-i', originalPath,
-      '-an', '-sn', '-dn', '-frames:v', '1', '-vf', 'scale=640:-2:flags=fast_bilinear', '-q:v', '4', thumbnailPath
-    ]);
-  }
+  const thumbnailPath = path.join(outputDir, 'thumbnail.jpg');
+  const thumbSeek = probe.durationSec >= 2 ? '00:00:01' : '00:00:00';
+  await runCommand('ffmpeg', [
+    '-y', '-ss', thumbSeek, '-i', originalPath,
+    '-an', '-sn', '-dn', '-frames:v', '1', '-vf', 'scale=640:-2:flags=fast_bilinear', '-q:v', '4', thumbnailPath
+  ]);
 
   return {
     durationSec: probe.durationSec,
