@@ -8,10 +8,12 @@ import {
   abortMultipartUploadSession
 } from '../features/uploads/multipartUploader';
 import ProcessingStatusPanel from '../features/uploads/ProcessingStatusPanel';
+import ThumbnailPicker from '../components/ThumbnailPicker';
 import '../features/uploads/uploads.css';
 
 const categories = ['Technology', 'Gaming', 'Music', 'Education', 'Lifestyle', 'Travel', 'Comedy', 'Other'];
 const MAX_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024; // 2 GB
+const DEFAULT_THUMBNAIL_SELECTION = { mode: 'auto', blob: null, previewUrl: '', fileName: '', timestampSec: 0 };
 
 export default function UploadPage() {
   const { user } = useAuth();
@@ -19,6 +21,8 @@ export default function UploadPage() {
   const abortControllerRef = useRef(null);
 
   const [file, setFile] = useState(null);
+  const [localVideoUrl, setLocalVideoUrl] = useState('');
+  const [thumbnailSelection, setThumbnailSelection] = useState(DEFAULT_THUMBNAIL_SELECTION);
   const [dragging, setDragging] = useState(false);
   const [form, setForm] = useState({ title: '', description: '', category: 'Technology', tags: '' });
   const [uploadState, setUploadState] = useState({ percent: 0, completedParts: 0, totalParts: 0 });
@@ -29,6 +33,16 @@ export default function UploadPage() {
   const [done, setDone] = useState(false);
   const [uploadedVideo, setUploadedVideo] = useState(null);
   const [statusInfo, setStatusInfo] = useState({ status: 'queued', stage: 'queued', progress: 0, error: '' });
+
+  useEffect(() => {
+    if (!file) {
+      setLocalVideoUrl('');
+      return undefined;
+    }
+    const url = URL.createObjectURL(file);
+    setLocalVideoUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
 
   const choose = f => {
     if (!f) return;
@@ -42,6 +56,7 @@ export default function UploadPage() {
     }
     setError('');
     setFile(f);
+    setThumbnailSelection(prev => (prev.mode === 'upload' ? prev : DEFAULT_THUMBNAIL_SELECTION));
   };
 
   useEffect(() => {
@@ -78,6 +93,9 @@ export default function UploadPage() {
     e.preventDefault();
     if (!user) return navigate('/login', { state: { from: '/upload' } });
     if (!file) return setError('Choose a video before publishing.');
+    if (thumbnailSelection.mode !== 'auto' && !thumbnailSelection.blob) {
+      return setError('Capture a frame from the video or upload a cover photo, or switch thumbnail mode to Auto.');
+    }
 
     setBusy(true);
     setError('');
@@ -89,6 +107,8 @@ export default function UploadPage() {
       const result = await uploadVideoMultipart({
         file,
         metadata: form,
+        thumbnailBlob: thumbnailSelection.blob,
+        thumbnailFileName: thumbnailSelection.fileName,
         signal: controller.signal,
         onSessionCreated: ({ uploadId, totalParts }) => {
           setActiveUploadId(uploadId);
@@ -145,6 +165,7 @@ export default function UploadPage() {
   const resetForm = () => {
     setDone(false);
     setFile(null);
+    setThumbnailSelection(DEFAULT_THUMBNAIL_SELECTION);
     setUploadedVideo(null);
     setActiveUploadId('');
     setUploadState({ percent: 0, completedParts: 0, totalParts: 0 });
@@ -193,7 +214,14 @@ export default function UploadPage() {
                 <h3>{file.name}</h3>
                 <p>{(file.size / (1024 * 1024)).toFixed(1)} MB · Ready for multipart upload</p>
                 {!busy && (
-                  <button className="remove-file" type="button" onClick={() => setFile(null)}>
+                  <button
+                    className="remove-file"
+                    type="button"
+                    onClick={() => {
+                      setFile(null);
+                      setThumbnailSelection(prev => (prev.mode === 'upload' ? prev : DEFAULT_THUMBNAIL_SELECTION));
+                    }}
+                  >
                     <X size={14} /> Remove file
                   </button>
                 )}
@@ -230,7 +258,7 @@ export default function UploadPage() {
           )}
 
           <div className="form-panel">
-            <div className="panel-title">Video details <span>01 / 02</span></div>
+            <div className="panel-title">Video details <span>01 / 03</span></div>
             <label className="field-label">
               Title <span>Required</span>
               <input
@@ -267,6 +295,17 @@ export default function UploadPage() {
                 />
               </label>
             </div>
+          </div>
+
+          <div className="form-panel">
+            <div className="panel-title">Thumbnail cover <span>02 / 03</span></div>
+            <ThumbnailPicker
+              videoSrc={localVideoUrl}
+              allowAutoMode
+              value={thumbnailSelection}
+              onChange={setThumbnailSelection}
+              disabled={busy}
+            />
           </div>
         </div>
 

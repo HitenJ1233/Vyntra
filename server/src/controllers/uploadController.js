@@ -13,14 +13,16 @@ import {
   signUploadPart,
   completeMultipartUpload,
   abortMultipartUpload,
-  getR2Object
+  getR2Object,
+  deleteR2Prefix
 } from '../services/r2.js';
 import { enqueueTranscodeJob } from '../services/transcodeQueue.js';
 import {
   verifyPlaybackKey,
   rewriteM3u8WithSignatures,
   getMediaCacheControl,
-  getMediaContentType
+  getMediaContentType,
+  refreshSignedMediaIfNeeded
 } from '../services/mediaDelivery.js';
 import { logger } from '../utils/logger.js';
 
@@ -307,9 +309,11 @@ export async function abortUpload(req, res, next) {
       }).catch(err => {
         logger.warn('R2 abortMultipartUpload warning', { uploadId: session.uploadId, error: err.message });
       });
+      await deleteR2Prefix({ prefix: `hls/${session.video}/` }).catch(() => {});
     } else {
       const partDir = path.join(localUploadsDir, 'parts', session.uploadId);
       await fs.rm(partDir, { recursive: true, force: true }).catch(() => {});
+      await fs.rm(path.join(localUploadsDir, 'hls', String(session.video)), { recursive: true, force: true }).catch(() => {});
     }
 
     session.status = 'aborted';
@@ -329,25 +333,28 @@ export async function getVideoStatus(req, res, next) {
   try {
     const videoId = req.params.videoId || req.params.id;
     const video = await Video.findById(videoId).select(
-      'status processingStage processingProgress processingError title thumbnailUrl videoUrl hlsMasterUrl durationSec renditions updatedAt'
+      'status processingStage processingProgress processingError title thumbnailUrl thumbnailKey videoUrl hlsMasterUrl durationSec renditions updatedAt'
     );
     if (!video) {
       throw new AppError(404, 'NOT_FOUND', 'Video not found.');
     }
 
+    const refreshed = refreshSignedMediaIfNeeded(video.toObject());
+
     res.json({
-      videoId: String(video._id),
-      status: video.status,
-      stage: video.processingStage || video.status,
-      progress: video.processingProgress ?? (video.status === 'ready' ? 100 : 0),
-      error: video.processingError || '',
+      videoId: String(refreshed._id),
+      status: refreshed.status,
+      stage: refreshed.processingStage || refreshed.status,
+      progress: refreshed.processingProgress ?? (refreshed.status === 'ready' ? 100 : 0),
+      error: refreshed.processingError || '',
       video: {
-        _id: video._id,
-        title: video.title,
-        videoUrl: video.hlsMasterUrl || video.videoUrl,
-        thumbnailUrl: video.thumbnailUrl,
-        durationSec: video.durationSec || 0,
-        renditions: video.renditions || []
+        _id: refreshed._id,
+        title: refreshed.title,
+        videoUrl: refreshed.hlsMasterUrl || refreshed.videoUrl,
+        thumbnailUrl: refreshed.thumbnailUrl,
+        thumbnailKey: refreshed.thumbnailKey || '',
+        durationSec: refreshed.durationSec || 0,
+        renditions: refreshed.renditions || []
       }
     });
   } catch (err) {

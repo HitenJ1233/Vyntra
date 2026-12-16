@@ -4,6 +4,8 @@ import {
   ArrowUpRight,
   Eye,
   Film,
+  ImagePlus,
+  Pencil,
   Play,
   Plus,
   Settings,
@@ -15,6 +17,7 @@ import api, { mediaUrl } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { formatViews, timeAgo } from '../components/VideoCard';
 import StudioAnalytics from '../features/studio/StudioAnalytics';
+import VideoEditModal from '../components/VideoEditModal';
 
 export default function Studio() {
   const { user, authLoading } = useAuth();
@@ -22,6 +25,7 @@ export default function Studio() {
   const [videos, setVideos] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [editingVideoState, setEditingVideoState] = useState(null);
 
   useEffect(() => {
     if (authLoading) return;
@@ -43,7 +47,7 @@ export default function Studio() {
   }, [user, authLoading, navigate]);
 
   useEffect(() => {
-    if (!videos.some(v => v.status === 'processing')) return;
+    if (!videos.some(v => v.status === 'processing' || v.status === 'queued')) return;
     const timer = setInterval(
       () =>
         api
@@ -161,6 +165,20 @@ export default function Studio() {
                   <Eye size={15} />
                   {formatViews(v.viewCount)}
                 </span>
+                <button
+                  type="button"
+                  className="studio-thumb-btn"
+                  onClick={() => setEditingVideoState({ video: v, tab: 'details' })}
+                >
+                  <Pencil size={14} aria-hidden="true" /> Edit
+                </button>
+                <button
+                  type="button"
+                  className="studio-thumb-btn"
+                  onClick={() => setEditingVideoState({ video: v, tab: 'thumbnail' })}
+                >
+                  <ImagePlus size={14} aria-hidden="true" /> Thumbnail
+                </button>
                 <Link to={`/watch/${v._id}`} className="row-link">
                   View ↗
                 </Link>
@@ -168,6 +186,7 @@ export default function Studio() {
                   type="button"
                   className="delete-video-button"
                   title="Delete video"
+                  aria-label={`Delete ${v.title}`}
                   onClick={() => removeVideo(v)}
                 >
                   <Trash2 size={16} />
@@ -188,6 +207,21 @@ export default function Studio() {
           </div>
         )}
       </section>
+
+      {editingVideoState && (
+        <VideoEditModal
+          video={editingVideoState.video}
+          initialTab={editingVideoState.tab}
+          onClose={() => setEditingVideoState(null)}
+          onSaved={updatedVideo => {
+            setVideos(current =>
+              current.map(item =>
+                item._id === updatedVideo._id ? { ...item, ...updatedVideo } : item
+              )
+            );
+          }}
+        />
+      )}
     </div>
   );
 }

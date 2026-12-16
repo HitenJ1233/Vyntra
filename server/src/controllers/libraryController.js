@@ -53,7 +53,7 @@ async function serializePlaylistsWithPreviews(playlists) {
   ];
 
   const previewDocs = previewVideoIds.length
-    ? await Video.find({ _id: { $in: previewVideoIds } }).select('thumbnailUrl videoUrl hlsMasterUrl')
+    ? await Video.find({ _id: { $in: previewVideoIds } }).select('thumbnailUrl thumbnailKey videoUrl hlsMasterUrl')
     : [];
   const enrichedPreviews = await enrichVideosForResponse(previewDocs);
   const thumbMap = new Map(enrichedPreviews.map(v => [String(v._id), v.thumbnailUrl || '']));

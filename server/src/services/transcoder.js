@@ -118,7 +118,7 @@ async function listFilesRecursive(dir, baseDir = dir) {
 /**
  * Transcodes a local source file into multi-bitrate HLS + thumbnail in workDir.
  */
-export async function transcodeToHls({ videoId, originalPath, workDir, onProgress }) {
+export async function transcodeToHls({ videoId, originalPath, workDir, onProgress, skipThumbnail = false }) {
   await onProgress?.({ stage: 'probing', progress: 5 });
   const probe = await probeVideo(originalPath);
   const selected = selectRenditions(probe.height);
@@ -243,11 +243,17 @@ export async function processTranscodeJob({ videoId, storageKey, onProgress }) {
       await fs.copyFile(localPath, localSourcePath);
     }
 
+    const initialVideo = await Video.findById(videoId).select('thumbnailKey').lean();
+    const hasInitialCustomThumb = Boolean(
+      initialVideo?.thumbnailKey && initialVideo.thumbnailKey !== 'thumbnail.jpg'
+    );
+
     const { durationSec, renditions, outputDir } = await transcodeToHls({
       videoId,
       originalPath: localSourcePath,
       workDir,
-      onProgress: report
+      onProgress: report,
+      skipThumbnail: hasInitialCustomThumb
     });
 
     await report({ stage: 'uploading', progress: 85 });
@@ -273,17 +279,31 @@ export async function processTranscodeJob({ videoId, storageKey, onProgress }) {
       }
     } else {
       const targetDir = path.join(localUploadsDir, 'hls', String(videoId));
-      await fs.mkdir(path.dirname(targetDir), { recursive: true });
-      await fs.rm(targetDir, { recursive: true, force: true });
-      await fs.cp(outputDir, targetDir, { recursive: true });
+      await fs.mkdir(targetDir, { recursive: true });
+      const files = await listFilesRecursive(outputDir);
+      for (const { fullPath, relPath } of files) {
+        const dest = path.join(targetDir, relPath);
+        await fs.mkdir(path.dirname(dest), { recursive: true });
+        await fs.copyFile(fullPath, dest);
+      }
     }
 
-    const { hlsMasterUrl, thumbnailUrl } = buildPlaybackUrls({ videoId });
+    const latestVideo = await Video.findById(videoId).select('thumbnailKey').lean();
+    const activeThumbnailKey =
+      latestVideo?.thumbnailKey && latestVideo.thumbnailKey !== 'thumbnail.jpg'
+        ? latestVideo.thumbnailKey
+        : 'thumbnail.jpg';
+
+    const { hlsMasterUrl, thumbnailUrl } = buildPlaybackUrls({
+      videoId,
+      thumbnailKey: activeThumbnailKey
+    });
     await Video.findByIdAndUpdate(videoId, {
       durationSec,
       renditions,
       hlsMasterUrl,
       videoUrl: hlsMasterUrl,
+      thumbnailKey: activeThumbnailKey,
       thumbnailUrl,
       status: 'ready',
       processingStage: 'ready',
